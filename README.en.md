@@ -64,9 +64,46 @@ Measured with the `cryptography` package (OpenSSL), 2 cores of a 2.3 GHz Xeon, m
 
 Run: `python3 speed.py`
 
+## Speed via liboqs (liboqs_speed.c)
+
+Measured in C with [liboqs](https://github.com/open-quantum-safe/liboqs) 0.17.0 (static build, no OpenSSL, optimized code chosen by CPU features at runtime). Same 2 cores of a 2.3 GHz Xeon, 32-byte message, median of 5 runs of about 200 ms each:
+
+| Scheme | Public key, B | Signature, B | Verify, us | Verifies/s | Sign, us |
+|---|---:|---:|---:|---:|---:|
+| ML-DSA-44 | 1312 | 2420 | 15.2 | 65,689 | 49 |
+| ML-DSA-65 | 1952 | 3309 | 23.8 | 41,947 | 81 |
+| ML-DSA-87 | 2592 | 4627 | 35.1 | 28,484 | 92 |
+| Falcon-512 | 897 | 656* | 30.7 | 32,619 | 171 |
+| Falcon-padded-512 | 897 | 666 | 30.8 | 32,499 | 173 |
+| SLH-DSA-SHA2-128s | 32 | 7856 | 469 | 2,133 | 447,990 |
+| SLH-DSA-SHA2-128f | 32 | 17088 | 1,254 | 798 | 21,305 |
+| SLH-DSA-SHAKE-128s | 32 | 7856 | 784 | 1,276 | 791,188 |
+| SLH-DSA-SHAKE-128f | 32 | 17088 | 2,346 | 426 | 37,842 |
+
+\* Unpadded Falcon-512 has a variable signature length; the figure is the length of one signature from the run. The size model uses the fixed 666 (padded).
+
+**How to read this.**
+
+- ML-DSA and Falcon verify in tens of microseconds: tens of thousands of verifications per second on one core. CPU is not the bottleneck.
+- SLH-DSA verifies 30-155x slower than ML-DSA-44 (0.5-2.3 ms) and signs very slowly: up to 0.8 s for the `s` variants. The `f` variants sign faster, but signatures are twice as large and verification is slower.
+- SHAKE variants are about 1.7-1.9x slower than SHA2. The cause was not investigated.
+- Do not compare these numbers directly with `speed.py`: that script calls from Python through `cryptography`, this one is plain C. The gap (e.g. 91 us vs 15 us for ML-DSA-44) includes interpreter overhead and different implementations. Compare schemes within one script.
+- liboqs has no classical schemes (ECDSA, Schnorr), so there is still no comparison with today's Bitcoin: that needs libsecp256k1.
+- Before timing, each scheme is checked: a valid signature is accepted, a signature with one flipped byte and a message with one flipped bit are rejected.
+- Re-running gives results within a few percent; the machine is shared, so absolute values will differ elsewhere.
+
+Run (needs gcc, cmake, git; ninja optional):
+
+    ./build_oqs.sh
+    ./liboqs_speed                 # verify and sign
+    ./liboqs_speed --no-sign       # verify only, faster
+    ./liboqs_speed --ms 500        # longer runs, less noise
+
+Another liboqs version: `LIBOQS_TAG=0.16.0 ./build_oqs.sh`.
+
 ## Next
 
-1. Compare against libsecp256k1 and add SLH-DSA and FN-DSA (needs package installs).
+1. Compare against libsecp256k1 (ECDSA and BIP-340 Schnorr) in the same C benchmark; SLH-DSA and FN-DSA are now covered via liboqs.
 2. Model the BIP-360 witness.
 3. Check sizes directly against FIPS 204 and 205.
 
