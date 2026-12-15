@@ -46,11 +46,27 @@ Checked against secondary sources: [liboqs](https://openquantumsafe.org/liboqs/a
 - Signature and public key live in the witness and get the current 1 byte = 1 WU discount. New rules could count differently.
 - Post-quantum outputs use a 34-byte script (key hash); the key is revealed on spend. Scripts and control blocks are not modeled.
 - ECDSA signature assumed to be 72 bytes; real length varies slightly.
-- Verification speed is **not measured**.
+- The size table ignores speed; speed is measured separately (see below).
+
+## Speed (speed.py)
+
+Measured with the `cryptography` package (OpenSSL), 2 cores of a 2.3 GHz Xeon, median of 5 runs:
+
+| Scheme | Signature, B | Sign, us | Verify, us |
+|---|---:|---:|---:|
+| ECDSA secp256k1 | 72 | 268 | 256 |
+| Ed25519 | 64 | 27 | 87 |
+| ML-DSA-44 | 2420 | 470 | 91 |
+| ML-DSA-65 | 3309 | 709 | 138 |
+| ML-DSA-87 | 4627 | 849 | 217 |
+
+**How to read this.** ML-DSA verifies quickly, comparable to Ed25519. The bottleneck is size, not CPU: signatures are 30-60x larger. Do not conclude "ML-DSA is faster than ECDSA": Bitcoin uses the highly optimized libsecp256k1, while here secp256k1 runs on generic OpenSSL, which is much slower. A fair comparison needs libsecp256k1. Schnorr (BIP-340), SLH-DSA and FN-DSA are not measured because the package does not offer them. The measured ML-DSA signature lengths match the size table above (2420, 3309, 4627).
+
+Run: `python3 speed.py`
 
 ## Next
 
-1. Measure signing and verification time with a vetted library.
+1. Compare against libsecp256k1 and add SLH-DSA and FN-DSA (needs package installs).
 2. Model the BIP-360 witness.
 3. Check sizes directly against FIPS 204 and 205.
 
