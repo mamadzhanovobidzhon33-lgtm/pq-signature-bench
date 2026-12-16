@@ -2,6 +2,10 @@
 """Measure signing and verification time with the `cryptography` package.
 
 Covers ML-DSA-44/65/87 and, for reference, ECDSA secp256k1 and Ed25519.
+ECDSA here is generic OpenSSL, NOT libsecp256k1 as used by Bitcoin, so no
+"faster than Bitcoin" ratio is printed.
+"Parse+verify" loads the public key from bytes every time, which is what
+validating inputs with unrelated keys costs.
 Not covered: Schnorr (BIP-340), SLH-DSA, FN-DSA - the package does not offer them.
 Numbers depend on the machine and are for relative comparison only.
 
@@ -12,7 +16,7 @@ import os
 import statistics
 import time
 
-from cryptography.hazmat.primitives import hashes
+from cryptography.hazmat.primitives import hashes, serialization
 from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa
 
 MSG = os.urandom(32)  # stands in for a transaction digest
@@ -37,22 +41,40 @@ def bench(fn, n):
     return statistics.median(runs) * 1e6  # microseconds per operation
 
 
-def case_mldsa(cls_priv):
+def raw(pk):
+    return pk.public_bytes(serialization.Encoding.Raw,
+                           serialization.PublicFormat.Raw)
+
+
+def case_mldsa(cls_priv, cls_pub):
     sk = cls_priv.generate()
     pk = sk.public_key()
+    pk_bytes = raw(pk)
     sig = sk.sign(MSG)
-    pk.verify(sig, MSG)
-    return (lambda: sk.sign(MSG)), (lambda: pk.verify(sig, MSG)), len(sig)
+    return (
+        (lambda: sk.sign(MSG)),
+        (lambda: pk.verify(sig, MSG)),
+        (lambda: cls_pub.from_public_bytes(pk_bytes).verify(sig, MSG)),
+        len(sig),
+    )
 
 
 def case_ecdsa():
     sk = ec.generate_private_key(ec.SECP256K1())
     pk = sk.public_key()
-    sig = sk.sign(MSG, ec.ECDSA(hashes.SHA256()))
-    pk.verify(sig, MSG, ec.ECDSA(hashes.SHA256()))
+    pk_bytes = pk.public_bytes(serialization.Encoding.X962,
+                               serialization.PublicFormat.CompressedPoint)
+    alg = ec.ECDSA(hashes.SHA256())
+    sig = sk.sign(MSG, alg)
+
+    def parse_verify():
+        ec.EllipticCurvePublicKey.from_encoded_point(
+            ec.SECP256K1(), pk_bytes).verify(sig, MSG, alg)
+
     return (
-        (lambda: sk.sign(MSG, ec.ECDSA(hashes.SHA256()))),
-        (lambda: pk.verify(sig, MSG, ec.ECDSA(hashes.SHA256()))),
+        (lambda: sk.sign(MSG, alg)),
+        (lambda: pk.verify(sig, MSG, alg)),
+        parse_verify,
         len(sig),
     )
 
@@ -60,17 +82,26 @@ def case_ecdsa():
 def case_ed25519():
     sk = ed25519.Ed25519PrivateKey.generate()
     pk = sk.public_key()
+    pk_bytes = raw(pk)
     sig = sk.sign(MSG)
-    pk.verify(sig, MSG)
-    return (lambda: sk.sign(MSG)), (lambda: pk.verify(sig, MSG)), len(sig)
+    cls = ed25519.Ed25519PublicKey
+    return (
+        (lambda: sk.sign(MSG)),
+        (lambda: pk.verify(sig, MSG)),
+        (lambda: cls.from_public_bytes(pk_bytes).verify(sig, MSG)),
+        len(sig),
+    )
 
 
 CASES = {
     "ECDSA secp256k1": case_ecdsa,
     "Ed25519": case_ed25519,
-    "ML-DSA-44": lambda: case_mldsa(mldsa.MLDSA44PrivateKey),
-    "ML-DSA-65": lambda: case_mldsa(mldsa.MLDSA65PrivateKey),
-    "ML-DSA-87": lambda: case_mldsa(mldsa.MLDSA87PrivateKey),
+    "ML-DSA-44": lambda: case_mldsa(
+        mldsa.MLDSA44PrivateKey, mldsa.MLDSA44PublicKey),
+    "ML-DSA-65": lambda: case_mldsa(
+        mldsa.MLDSA65PrivateKey, mldsa.MLDSA65PublicKey),
+    "ML-DSA-87": lambda: case_mldsa(
+        mldsa.MLDSA87PrivateKey, mldsa.MLDSA87PublicKey),
 }
 
 
@@ -79,17 +110,14 @@ def main():
     ap.add_argument("--n", type=positive, default=2000, help="operations per run")
     args = ap.parse_args()
 
-    rows = []
-    for name, make in CASES.items():
-        sign, verify, size = make()
-        rows.append((name, size, bench(sign, args.n), bench(verify, args.n)))
-
-    base = next(r[3] for r in rows if r[0] == "ECDSA secp256k1")
     print(f"{args.n} ops per run, median of 5 runs\n")
-    print("| Scheme | Signature, B | Sign, us | Verify, us | Verify vs ECDSA |")
+    print("| Scheme | Signature, B | Sign, us | Verify, us | Parse+verify, us |")
     print("|---|---:|---:|---:|---:|")
-    for name, size, s, v in rows:
-        print(f"| {name} | {size} | {s:.0f} | {v:.0f} | {v / base:.2f}x |")
+    for name, make in CASES.items():
+        sign, verify, parse_verify, size = make()
+        print(f"| {name} | {size} | {bench(sign, args.n):.0f} | "
+              f"{bench(verify, args.n):.0f} | "
+              f"{bench(parse_verify, args.n):.0f} |")
 
 
 if __name__ == "__main__":
