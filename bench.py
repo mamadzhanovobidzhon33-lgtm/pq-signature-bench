@@ -112,7 +112,7 @@ SCHEMES = {
     "Schnorr P2MR script path depth-zero": Scheme(
         "Schnorr P2MR script path depth-zero",
         p2mr_script_path_witness((64,), 34, 0), 34, "draft",
-        "BIP-360-style leaf; control byte 0xc1; depth-zero execution depends on draft version",
+        "BIP-360 v0.13.0-style leaf; control byte 0xc1; P2MR remains a draft",
         2, 1, "script-path",
     ),
     "Schnorr P2MR script path depth-one": Scheme(
