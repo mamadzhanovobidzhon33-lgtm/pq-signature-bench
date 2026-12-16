@@ -31,14 +31,14 @@ class WitnessSerializationModelTests(unittest.TestCase):
 
 class RawTransactionSerializationTests(unittest.TestCase):
     def test_compact_size_encodes_real_bytes(self):
-        self.assertEqual(compact_size(252), b"\\xfc")
-        self.assertEqual(compact_size(253), b"\\xfd\\xfd\\x00")
-        self.assertEqual(compact_size(65536), b"\\xfe\\x00\\x00\\x01\\x00")
+        self.assertEqual(compact_size(252), b"\xfc")
+        self.assertEqual(compact_size(253), b"\xfd\xfd\x00")
+        self.assertEqual(compact_size(65536), b"\xfe\x00\x00\x01\x00")
 
     def test_segwit_marker_flag_and_witness_are_in_total_serialization(self):
         tx = serialize_transaction((64,), 34, inputs=1, outputs=2)
-        self.assertEqual(tx.total[4:6], b"\\x00\\x01")
-        self.assertNotIn(b"\\x00\\x01", tx.stripped[:6])
+        self.assertEqual(tx.total[4:6], b"\x00\x01")
+        self.assertNotEqual(tx.stripped[4:6], b"\x00\x01")
         self.assertGreater(len(tx.total), len(tx.stripped))
         self.assertEqual(tx.weight, 3 * len(tx.stripped) + len(tx.total))
         self.assertEqual(tx.vsize, (tx.weight + 3) // 4)
