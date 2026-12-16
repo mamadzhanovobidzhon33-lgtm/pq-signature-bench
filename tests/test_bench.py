@@ -93,7 +93,7 @@ class RawTransactionSerializationTests(unittest.TestCase):
         self.assertEqual(witness[-1] & 1, 1)
 
     def test_p2mr_control_block_rejects_bad_shape_and_depth(self):
-        for length in (0, 2, 32, 4098):
+        for length in (0, 2, 32, 4098, 4129):
             with self.subTest(length=length):
                 with self.assertRaises(ValueError):
                     serialize_witness((64, 34, length), p2mr_control_block_index=2)
