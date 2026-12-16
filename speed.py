@@ -142,7 +142,7 @@ def make_liboqs_cases():
     try:
         import oqs
     except ImportError:
-        return [], ["liboqs-python is not installed"]
+        return [], ["liboqs-python is not installed"], None
 
     enabled = set(oqs.get_enabled_sig_mechanisms())
     wanted = (
@@ -182,7 +182,7 @@ def make_liboqs_cases():
             }
 
         cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature, verify))
-    return cases, skipped
+    return cases, skipped, oqs.destroy
 
 
 def _oqs_keygen(oqs_module, algorithm: str):
@@ -211,8 +211,9 @@ def main() -> None:
     cases = [make_bip340_case()]
     cases.extend(make_cryptography_mldsa_cases())
     skipped = []
+    oqs_destroy = None
     if args.include_oqs:
-        oqs_cases, skipped = make_liboqs_cases()
+        oqs_cases, skipped, oqs_destroy = make_liboqs_cases()
         cases.extend(oqs_cases)
 
     rows = []
@@ -233,6 +234,8 @@ def main() -> None:
             cleanup = case.get("cleanup")
             if cleanup is not None:
                 cleanup()
+        if oqs_destroy is not None:
+            oqs_destroy()
 
     baseline = next(row["verify"]["median_us"] for row in rows if row["name"] == "Schnorr BIP-340")
     print("| Scheme | Backend | PK B | Sig B | Keygen µs med [min-max] | Sign µs med [min-max] | Verify µs med [min-max] | Verify / BIP-340 |")
