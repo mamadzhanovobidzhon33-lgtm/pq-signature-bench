@@ -63,7 +63,7 @@ ML-DSA sizes are from FIPS 204 and SLH-DSA sizes from FIPS 205. Falcon/FN-DSA va
 
 ## Speed benchmark
 
-`speed.py` uses BIP-340 through coincurve/libsecp256k1 as the Bitcoin-relevant baseline, cryptography for ML-DSA, and optional liboqs for SLH-DSA/Falcon when enabled in the local build. This is a primitive microbenchmark, not a Bitcoin Core node-validation benchmark. The backend is printed alongside results.
+`speed.py` uses BIP-340 through coincurve/libsecp256k1 as the Bitcoin-relevant baseline, cryptography for ML-DSA, and optional liboqs-python 0.17.0 for SLH-DSA/Falcon-padded-512 when enabled in the local build. This is a primitive microbenchmark, not a Bitcoin Core node-validation benchmark. The backend is printed alongside results.
 
 Detailed code review, priorities, formulas, and roadmap: [CODE_REVIEW.md](CODE_REVIEW.md) and [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
 
