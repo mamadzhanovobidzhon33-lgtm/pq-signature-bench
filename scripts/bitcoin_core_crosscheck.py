@@ -6,7 +6,11 @@ prevout existence, script validity, signatures, relay policy, or consensus.
 """
 import json
 import os
+from pathlib import Path
 import subprocess
+import sys
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 
 from bench import SCHEMES, transaction_sizes
 
