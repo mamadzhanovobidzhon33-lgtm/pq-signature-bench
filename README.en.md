@@ -4,7 +4,7 @@
 
 A research model of how post-quantum signatures could change the size of a Bitcoin-like transaction.
 
-The model serializes a synthetic transaction into bytes: inputs, outputs, SegWit marker/flag, and every witness element with its CompactSize prefix. Weight and vsize are derived from the resulting byte strings. It is **not Bitcoin Core, a BIP, or a consensus implementation**. ML-DSA, SLH-DSA, and hybrid rows are hypothetical future-consensus scenarios.
+The model serializes synthetic transactions into bytes: inputs, outputs, SegWit marker/flag, and every witness element with its CompactSize prefix. Weight and vsize are derived from the resulting byte strings. It is **not Bitcoin Core, a BIP, or a consensus implementation**. ML-DSA, SLH-DSA, and hybrid rows are hypothetical future-consensus scenarios.
 
 ## Run
 
@@ -34,7 +34,9 @@ Python 3 only; no dependencies.
 
 Therefore, tx/block and tx/s are size-only arithmetic upper bounds, **not real-world network throughput forecasts**.
 
-A separate CI workflow cross-checks synthetic raw transactions with Bitcoin Core 32.1 via decoderawtransaction (size, weight, vsize, and stripped size). This validates parsing and size accounting, not consensus, UTXOs, or signatures. See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for formulas and limitations.
+CI uses Bitcoin Core 32.1 to cross-check the synthetic scenarios and two confirmed mainnet transactions: a native P2WPKH spend and a Taproot key-path spend. For the mainnet samples it checks confirmation status, txid, witness shape, size, weight, and vsize. This is a byte/metadata check, not UTXO, script, signature, or consensus validation. Mainnet data is fetched from the public mempool.space API, so CI depends on that API being available. See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for details.
+
+There are no real mainnet P2MR/ML-DSA transactions in this check; those rows remain hypothetical.
 
 ## Public-key and signature sizes
 
