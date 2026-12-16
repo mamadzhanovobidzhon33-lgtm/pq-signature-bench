@@ -184,6 +184,27 @@ class MainnetWitnessClassificationTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             mainnet_transaction_crosscheck.classify_witness(decoded, "P2WPKH")
 
+    def test_rejects_taproot_explicit_default_sighash_byte(self):
+        decoded = {"vin": [{
+            "scriptSig": {"hex": ""},
+            "txinwitness": ["33" * 64 + "00"],
+        }]}
+        with self.assertRaises(AssertionError):
+            mainnet_transaction_crosscheck.classify_witness(decoded, "Taproot key-path")
+
+    def test_classifies_p2wpkh_prevout_script(self):
+        details = {"vin": [{"prevout": {"scriptpubkey": "0014" + "11" * 20}}]}
+        mainnet_transaction_crosscheck.classify_prevouts(details, "P2WPKH")
+
+    def test_classifies_taproot_prevout_script(self):
+        details = {"vin": [{"prevout": {"scriptpubkey": "5120" + "22" * 32}}]}
+        mainnet_transaction_crosscheck.classify_prevouts(details, "Taproot key-path")
+
+    def test_rejects_mismatched_prevout_script(self):
+        details = {"vin": [{"prevout": {"scriptpubkey": "0014" + "11" * 20}}]}
+        with self.assertRaises(AssertionError):
+            mainnet_transaction_crosscheck.classify_prevouts(details, "Taproot key-path")
+
 
 class TransactionModelTests(unittest.TestCase):
     def test_taproot_key_path_reference(self):
