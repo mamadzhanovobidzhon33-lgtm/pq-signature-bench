@@ -34,7 +34,7 @@ Python 3 only; no dependencies.
 
 Therefore, tx/block and tx/s are size-only arithmetic upper bounds, **not real-world network throughput forecasts**.
 
-This is a deterministic serializer for synthetic fixtures, not a Bitcoin Core cross-check. Independent validation against Bitcoin Core has not yet been implemented. See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for formulas and limitations.
+A separate CI workflow cross-checks synthetic raw transactions with Bitcoin Core 32.1 via decoderawtransaction (size, weight, vsize, and stripped size). This validates parsing and size accounting, not consensus, UTXOs, or signatures. See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for formulas and limitations.
 
 ## Public-key and signature sizes
 
