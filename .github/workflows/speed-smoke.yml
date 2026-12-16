@@ -1,0 +1,30 @@
+name: Signature speed benchmark smoke test
+
+on:
+  push:
+    branches: [transaction-model-v2]
+  pull_request:
+
+jobs:
+  speed-smoke:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install BIP-340, ML-DSA, SLH-DSA, and Falcon benchmark dependencies
+        run: python -m pip install -r requirements-speed-oqs.txt
+      - name: Run small signature benchmark across all configured backends
+        shell: bash
+        run: |
+          set -euo pipefail
+          python speed.py --n 1 --repeats 1 --include-oqs | tee speed-smoke.txt
+          grep -q "Schnorr BIP-340" speed-smoke.txt
+          grep -q "ML-DSA-44" speed-smoke.txt
+          grep -q "SLH-DSA-SHA2-128s" speed-smoke.txt
+          grep -q "SLH-DSA-SHA2-128f" speed-smoke.txt
+          grep -q "Falcon-512 padded" speed-smoke.txt

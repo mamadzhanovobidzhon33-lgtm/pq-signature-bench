@@ -1,0 +1,3 @@
+# Required for the primitive-level BIP-340 vs ML-DSA benchmark.
+coincurve==21.0.0
+cryptography>=50.0.0
