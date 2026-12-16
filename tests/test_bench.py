@@ -225,6 +225,24 @@ class MainnetWitnessClassificationTests(unittest.TestCase):
 
 
 class TransactionModelTests(unittest.TestCase):
+    def test_depth_moves_only_pq_rows(self):
+        a = {r["name"]: r for r in bench.results(1, 2, depth=1)}
+        b = {r["name"]: r for r in bench.results(1, 2, depth=2)}
+        self.assertEqual(b["ML-DSA-44 P2MR"]["weight"] - a["ML-DSA-44 P2MR"]["weight"], 32)
+        self.assertEqual(a["ML-DSA-44 P2MR"]["merkle_depth"], 1)
+        name = "Schnorr P2MR script path depth-zero"
+        self.assertEqual(a[name]["weight"], b[name]["weight"])
+        with self.assertRaises(ValueError):
+            list(bench.results(depth=129))
+
+    def test_relay_limit_and_block_bytes(self):
+        name = "SLH-DSA-SHA2-128f P2MR"
+        for inputs, expected in ((23, True), (24, False)):
+            row = next(r for r in bench.results(inputs, 2) if r["name"] == name)
+            self.assertEqual(row["standard_weight"], expected)
+        for row in bench.results():
+            self.assertLessEqual(row["block_mb"], 4.0)
+
     def test_taproot_key_path_reference(self):
         row = next(r for r in bench.results(1, 2) if r["name"] == "Schnorr Taproot key path")
         self.assertEqual(row["vsize"], 154)

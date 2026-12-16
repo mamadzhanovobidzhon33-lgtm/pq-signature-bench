@@ -11,6 +11,7 @@ from tx_serialize import MAX_COMPACT_SIZE, serialize_transaction
 
 BLOCK_WEIGHT = 4_000_000
 BLOCK_SECONDS = 600
+MAX_STANDARD_TX_WEIGHT = 400_000  # Bitcoin Core relay policy, not consensus
 
 # Published fixed-size encodings. FN-DSA figures are Falcon-derived padded
 # reference sizes, not a claim of FIPS 206 conformance.
@@ -229,24 +230,30 @@ def transaction_weight(
     ).weight
 
 
-def results(inputs: int = 1, outputs: int = 2):
+def results(inputs: int = 1, outputs: int = 2, depth: int = 0):
+    """depth moves the leaf of the hypothetical PQ and hybrid rows only;
+    reference rows keep the depth stated in their names."""
     if type(inputs) is not int or inputs < 1:
         raise ValueError("inputs must be a positive integer")
     if type(outputs) is not int or outputs < 1:
         raise ValueError("outputs must be a positive integer")
+    control_len = p2mr_control_block_len(depth)
     baseline_scheme = SCHEMES["Schnorr Taproot key path"]
     baseline = transaction_weight(
         baseline_scheme.witness_items, baseline_scheme.script_pubkey_len,
         inputs, outputs, baseline_scheme.witness_version,
     )
     for scheme in SCHEMES.values():
+        items, merkle_depth = scheme.witness_items, scheme.merkle_depth
+        if scheme.spend_path in ("pq-script-path", "hybrid-script-path"):
+            items, merkle_depth = (*items[:-1], control_len), depth
         serialized = transaction_sizes(
-            scheme.witness_items, scheme.script_pubkey_len,
+            items, scheme.script_pubkey_len,
             inputs, outputs, scheme.witness_version,
         )
         weight = serialized.weight
         capacity = BLOCK_WEIGHT // weight
-        initial_stack = scheme.witness_items[:scheme.initial_stack_count]
+        initial_stack = items[:scheme.initial_stack_count]
         yield {
             "name": scheme.name,
             "base_bytes": len(serialized.stripped),
@@ -257,10 +264,12 @@ def results(inputs: int = 1, outputs: int = 2):
             "ratio": weight / baseline,
             "per_block": capacity,
             "tps": capacity / BLOCK_SECONDS,
+            "block_mb": capacity * len(serialized.total) / 1e6,
+            "standard_weight": weight <= MAX_STANDARD_TX_WEIGHT,
             "status": scheme.status,
             "note": scheme.note,
             "spend_path": scheme.spend_path,
-            "merkle_depth": scheme.merkle_depth,
+            "merkle_depth": merkle_depth,
             "max_initial_stack_item": max(initial_stack, default=0),
             "within_520_byte_element_limit": all(
                 n <= 520 for n in (*initial_stack, scheme.pushed_key_len)
@@ -278,20 +287,33 @@ def positive(value: str) -> int:
     return n
 
 
+def tree_depth(value: str) -> int:
+    try:
+        n = int(value)
+        p2mr_control_block_len(n)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer in [0, 128]") from exc
+    return n
+
+
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
     parser.add_argument("--inputs", type=positive, default=1)
     parser.add_argument("--outputs", type=positive, default=2)
+    parser.add_argument("--depth", type=tree_depth, default=0,
+                        help="leaf depth for the PQ and hybrid P2MR rows")
     args = parser.parse_args()
-    print(f"Inputs: {args.inputs}, outputs: {args.outputs}")
+    print(f"Inputs: {args.inputs}, outputs: {args.outputs}, "
+          f"PQ leaf depth: {args.depth}")
     print("Capacity is a size-only upper bound; signature CPU/DoS cost is excluded.\n")
-    print("| Scheme | WU | vB | vs Taproot key path | tx/block* | tx/s* | 520B stack |")
-    print("|---|---:|---:|---:|---:|---:|---|")
-    for row in results(args.inputs, args.outputs):
+    print("| Scheme | WU | vB | vs Taproot key path | tx/block* | tx/s* | block MB* | 520B stack |")
+    print("|---|---:|---:|---:|---:|---:|---:|---|")
+    for row in results(args.inputs, args.outputs, args.depth):
         stack = "yes" if row["within_520_byte_element_limit"] else "NO"
+        relay = "" if row["standard_weight"] else " (above 400k WU relay limit)"
         print(
-            f"| {row['name']} | {row['weight']} | {row['vsize']} | "
-            f"{row['ratio']:.2f}x | {row['per_block']} | {row['tps']:.3f} | {stack} |"
+            f"| {row['name']}{relay} | {row['weight']} | {row['vsize']} | "
+            f"{row['ratio']:.2f}x | {row['per_block']} | {row['tps']:.3f} | {row['block_mb']:.2f} | {stack} |"
         )
     print("\n*One transaction type fills a 4,000,000-WU block; 600-second block interval. Not real-world throughput.")
 

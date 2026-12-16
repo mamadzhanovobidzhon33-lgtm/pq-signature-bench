@@ -12,6 +12,7 @@ The size model requires only Python 3 and the standard library:
 
     python3 bench.py
     python3 bench.py --inputs 3 --outputs 2
+    python3 bench.py --depth 4      # leaf depth for PQ and hybrid rows
     python3 -m unittest discover -s tests -v
 
 For the speed benchmark:

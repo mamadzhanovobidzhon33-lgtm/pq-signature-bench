@@ -12,6 +12,7 @@
 
     python3 bench.py
     python3 bench.py --inputs 3 --outputs 2
+    python3 bench.py --depth 4      # глубина листа для PQ и гибридных строк
     python3 -m unittest discover -s tests -v
 
 Для speed benchmark:
