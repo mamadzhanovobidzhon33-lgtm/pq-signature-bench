@@ -53,9 +53,11 @@ def classify_witness(decoded: dict, expected: str) -> None:
                 raise AssertionError(
                     f"Taproot key-path: input {index} has unexpected witness lengths {lengths}"
                 )
-            if lengths[0] == 65 and witness[0][-2:] == "00":
+            if lengths[0] == 65 and witness[0][-2:].lower() not in {
+                "01", "02", "03", "81", "82", "83"
+            }:
                 raise AssertionError(
-                    f"Taproot key-path: input {index} has explicit default sighash byte"
+                    f"Taproot key-path: input {index} has an invalid explicit sighash byte"
                 )
         else:
             raise ValueError(f"Unknown expected transaction type: {expected}")
