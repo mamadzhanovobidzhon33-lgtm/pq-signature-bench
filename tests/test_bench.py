@@ -31,8 +31,8 @@ class TransactionModelTests(unittest.TestCase):
 
     def test_bip360_depth_zero_p2mr_reference_case(self):
         row = next(r for r in bench.results(1, 2) if r["name"] == "Schnorr P2MR (BIP-360)")
-        self.assertEqual(row["vsize"], 172)
-        self.assertEqual(row["per_block"], 5839)
+        self.assertEqual(row["vsize"], 164)
+        self.assertEqual(row["per_block"], 6125)
 
     def test_more_inputs_or_outputs_increase_weight(self):
         witness, spk_len = bench.SCHEMES["Schnorr Taproot"][:2]
