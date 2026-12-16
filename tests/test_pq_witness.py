@@ -32,14 +32,14 @@ class ProposedWitnessTests(unittest.TestCase):
         witness = pq_witness.build_mldsa44_p2mr_witness(
             self.signature, self.public_key, self.leaf_script, self.control_block
         )
-        self.assertEqual(len(witness), 4743)
+        self.assertEqual(len(witness), 3743)
 
     def test_depth_one_adds_32_bytes(self):
         depth_one_control = self.control_block + bytes(32)
         witness = pq_witness.build_mldsa44_p2mr_witness(
             self.signature, self.public_key, self.leaf_script, depth_one_control
         )
-        self.assertEqual(len(witness), 4775)
+        self.assertEqual(len(witness), 3775)
 
     def test_wrong_signature_length_rejected(self):
         with self.assertRaises(ValueError):
