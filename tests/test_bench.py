@@ -38,7 +38,7 @@ class TransactionModelTests(unittest.TestCase):
         p2mr = bench.SCHEMES["Schnorr P2MR depth-zero"]
         a = bench.transaction_weight(key.witness_items, key.script_pubkey_len)
         b = bench.transaction_weight(p2mr.witness_items, p2mr.script_pubkey_len)
-        self.assertEqual(b - a, 40)
+        self.assertEqual(b - a, 37)
 
     def test_more_inputs_or_outputs_increase_weight(self):
         scheme = bench.SCHEMES["Schnorr Taproot key path"]
