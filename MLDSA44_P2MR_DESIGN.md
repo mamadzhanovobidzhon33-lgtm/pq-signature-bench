@@ -109,7 +109,30 @@ This is a serialization estimate only. It excludes any optional annex and assume
 
 The current abstract ML-DSA-44 row models only signature + public key. The depth-zero P2MR template adds 4 witness bytes (one-byte script plus its prefix, and one-byte control block plus its prefix); the item-count prefix remains one byte. This is not yet a replacement for the existing abstract row.
 
-## 8. Security review checklist
+## 8. Reproducible ML-DSA-44 experiment
+
+The repository includes `experiments/mldsa44_benchmark.py`, which uses the pinned
+`liboqs-python==0.16.0.2` wrapper and the `ML-DSA-44` mechanism. It generates
+an ephemeral key pair, signs a fixed transaction-like byte string, verifies
+valid signatures, and checks that a modified message and modified signature
+are rejected. It reports key-generation time, median and p95 signing/verifying
+times, implementation versions, environment metadata, and key/signature sizes.
+It does not print or persist private key material.
+
+The GitHub Actions workflow
+`.github/workflows/mldsa44-experiment.yml` runs this experiment on pushes to
+this research branch and uploads `mldsa44-results.json` as an artifact.
+The default run uses 100 iterations. This fixed message is only a crypto API
+test input; it is not a specified Bitcoin transaction sighash.
+
+To run locally after installing the pinned dependency:
+
+```sh
+python -m pip install -r requirements-experiment.txt
+python experiments/mldsa44_benchmark.py --iterations 100 --output mldsa44-results.json
+```
+
+## 9. Security review checklist
 
 Before any implementation or public security claim:
 
@@ -125,7 +148,7 @@ Before any implementation or public security claim:
 - [ ] Review by Bitcoin Script / consensus maintainers and cryptographic specialists.
 - [ ] Separate wallet, descriptor, address, fee-estimation, and migration analysis.
 
-## 9. Main risks
+## 10. Main risks
 
 1. **Consensus complexity:** a new leaf version and validation grammar require a soft fork and broad review. They cannot be activated by this repository.
 2. **DoS risk:** 2,420-byte signatures are not only a bandwidth cost; verification cost must be metered deterministically.
@@ -133,7 +156,7 @@ Before any implementation or public security claim:
 4. **P2MR draft status:** BIP-360 is a draft. Its current rules and version space can change.
 5. **Implementation diversity:** consensus-critical cryptography must produce identical accept/reject outcomes across independent implementations.
 
-## 10. Recommended next experiments
+## 11. Recommended next experiments
 
 1. Implement a standalone serializer for the proposed witness shape; do not alter consensus code.
 2. Add size tests for depths 1, 2, and a CompactSize boundary.
