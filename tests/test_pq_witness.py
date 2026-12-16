@@ -59,6 +59,12 @@ class ProposedWitnessTests(unittest.TestCase):
                 self.signature, self.public_key, self.leaf_script, b"\x00\x00"
             )
 
+    def test_control_byte_low_bit_must_be_one(self):
+        with self.assertRaises(ValueError):
+            pq_witness.build_mldsa44_p2mr_witness(
+                self.signature, self.public_key, self.leaf_script, b"\x00"
+            )
+
 
 if __name__ == "__main__":
     unittest.main()
