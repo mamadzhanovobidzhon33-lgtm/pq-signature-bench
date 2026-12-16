@@ -18,7 +18,7 @@ Python 3 only, no dependencies.
 | Scheme | vB | vs Taproot | tx per block | tx/s | Status |
 |---|---:|---:|---:|---:|---|
 | ECDSA P2WPKH | 141 | 0.9x | 7117 | 11.86 | in use |
-| Schnorr Taproot | 154 | 1.0x | 6493 | 10.82 | in use |
+| Schnorr Taproot | 154 | 1.0x | 6493 | 10.82 | in use |\n| Schnorr P2MR (BIP-360) | 164 | 1.1x | 6125 | 10.21 | draft spec v0.13.0 |
 | FN-DSA-512 (Falcon) | 530 | 3.4x | 1886 | 3.14 | FIPS 206 not final |
 | ML-DSA-44 | 1073 | 7.0x | 932 | 1.55 | FIPS 204 |
 | ML-DSA-65 | 1455 | 9.4x | 687 | 1.15 | FIPS 204 |
@@ -44,7 +44,7 @@ Checked against secondary sources: [liboqs](https://openquantumsafe.org/liboqs/a
 
 - Block of 4,000,000 weight units, one block per 600 s, filled entirely with identical transactions; coinbase and header ignored.
 - Signature and public key live in the witness and get the current 1 byte = 1 WU discount. New rules could count differently.
-- Post-quantum outputs use a 34-byte script (key hash); the key is revealed on spend. Scripts and control blocks are not modeled.
+- Abstract post-quantum rows use a hypothetical 34-byte output and a witness containing signature + public key; this is not a real signature-validation design.\n- The separate Schnorr P2MR row models the depth-zero BIP-360 v0.13.0 example: witness contains a 64-byte signature, a 34-byte leaf script (push 32-byte key + OP_CHECKSIG), and a 1-byte control block. BIP-360 is a draft output type; it does not define a post-quantum signature opcode.
 - ECDSA signature assumed to be 72 bytes; real length varies slightly.
 - The size table ignores speed; speed is measured separately (see below).
 
