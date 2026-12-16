@@ -103,7 +103,7 @@ For the illustrative depth-zero witness above:
 | depth-zero control block | 1 | 1 |
 | witness item count | — | 1 |
 
-Total serialized witness: 4,743 bytes.
+Total serialized witness: 3,743 bytes.
 
 This is a serialization estimate only. It excludes any optional annex and assumes the one-byte script and 33-byte control block described above. Under current SegWit witness accounting, those bytes are witness weight, but a future PQ consensus design must explicitly decide its accounting and resource rules.
 
