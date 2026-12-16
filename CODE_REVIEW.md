@@ -72,7 +72,7 @@ The table below is generated from the current model. `tx/block` assumes a 4,000,
 | ML-DSA-87 P2MR | 7,782 | 1,946 | 514 | 0.857 |
 | SLH-DSA-SHA2-128s P2MR | 8,447 | 2,112 | 473 | 0.788 |
 | SLH-DSA-SHA2-128f P2MR | 17,679 | 4,420 | 226 | 0.377 |
-| Hybrid Schnorr + ML-DSA-44 P2MR |  |
+| Hybrid Schnorr + ML-DSA-44 P2MR | 4,394 | 1,099 | 910 | 1.517 |
 
 The ML-DSA/Falcon/SLH-DSA rows are hypothetical witness layouts. Their displayed capacity does not imply they can be executed under current tapscript rules.
 
