@@ -128,7 +128,7 @@ These checks validate parsing and byte-size accounting only. They do not execute
 
 ## Speed benchmark
 
-`speed.py` is separate from transaction sizing. It uses coincurve/libsecp256k1 for BIP-340 and cryptography for ML-DSA. With `--include-oqs`, it additionally benchmarks SLH-DSA and Falcon-512 if the local liboqs build enables them.
+`speed.py` is separate from transaction sizing. It uses coincurve/libsecp256k1 for BIP-340 and cryptography for ML-DSA. With `--include-oqs`, it additionally benchmarks SLH-DSA and Falcon-padded-512 if the local liboqs 0.17.0 build enables them.
 
 Install:
 
