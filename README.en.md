@@ -46,7 +46,7 @@ Optional SLH-DSA and Falcon support through liboqs:
 - Each input repeats one template and each output repeats one template. Mixed input types, annexes, script execution, signature verification, and CPU/DoS costs are not modeled.
 - tx/block and tx/s are size-only arithmetic upper bounds, not network throughput forecasts.
 
-CI cross-checks synthetic transactions with Bitcoin Core 32.1 and checks two confirmed mainnet transactions (P2WPKH and Taproot key-path) at the raw parsing and size-metadata level. This does not validate UTXOs, scripts, signatures, or consensus. The mainnet check uses the public mempool.space API.
+CI cross-checks synthetic transactions with Bitcoin Core 32.1 and checks two confirmed mainnet transactions (P2WPKH and Taproot key-path) at the raw parsing, size-metadata, and spent-prevout scriptPubKey-template level. This does not validate UTXOs, scripts, signatures, or consensus. The mainnet check uses the public mempool.space API.
 
 ## Public-key and signature sizes
 
