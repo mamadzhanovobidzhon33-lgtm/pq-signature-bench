@@ -1,0 +1,21 @@
+name: Signature speed benchmark smoke test
+
+on:
+  push:
+    branches: [transaction-model-v2]
+  pull_request:
+
+jobs:
+  speed-smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Install optional speed benchmark dependencies
+        run: python -m pip install -r requirements-speed.txt
+      - name: Run small BIP-340 and ML-DSA benchmark
+        run: python speed.py --n 5 --repeats 2
