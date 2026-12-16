@@ -4,7 +4,7 @@
 
 A research model of how post-quantum signatures could change the size of a Bitcoin-like transaction.
 
-The model accounts for each witness element separately, including CompactSize prefixes, leaf script, and control block. It is **not Bitcoin Core, a BIP, or a consensus implementation**. ML-DSA, SLH-DSA, and hybrid rows are hypothetical future-consensus scenarios.
+The model serializes a synthetic transaction into bytes: inputs, outputs, SegWit marker/flag, and every witness element with its CompactSize prefix. Weight and vsize are derived from the resulting byte strings. It is **not Bitcoin Core, a BIP, or a consensus implementation**. ML-DSA, SLH-DSA, and hybrid rows are hypothetical future-consensus scenarios.
 
 ## Run
 
@@ -34,7 +34,7 @@ Python 3 only; no dependencies.
 
 Therefore, tx/block and tx/s are size-only arithmetic upper bounds, **not real-world network throughput forecasts**.
 
-See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for formulas and limitations.
+This is a deterministic serializer for synthetic fixtures, not a Bitcoin Core cross-check. Independent validation against Bitcoin Core has not yet been implemented. See [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md) for formulas and limitations.
 
 ## Public-key and signature sizes
 
