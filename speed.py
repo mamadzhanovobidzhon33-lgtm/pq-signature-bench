@@ -210,16 +210,18 @@ def main() -> None:
         rows.append(row)
 
     baseline = next(row["verify"]["median_us"] for row in rows if row["name"] == "Schnorr BIP-340")
-    print("| Scheme | Backend | PK B | Sig B | Keygen µs | Sign µs | Verify µs | Verify / BIP-340 |")
+    print("| Scheme | Backend | PK B | Sig B | Keygen µs med [min-max] | Sign µs med [min-max] | Verify µs med [min-max] | Verify / BIP-340 |")
     print("|---|---|---:|---:|---:|---:|---:|---:|")
     for row in rows:
+        def fmt(metric):
+            item = row[metric]
+            return f"{item['median_us']:.1f} [{item['min_us']:.1f}-{item['max_us']:.1f}]"
         print(
             f"| {row['name']} | {row['backend']} | {row['public_key_bytes']} | "
-            f"{row['signature_bytes']} | {row['keygen']['median_us']:.1f} | "
-            f"{row['sign']['median_us']:.1f} | {row['verify']['median_us']:.1f} | "
-            f"{row['verify']['median_us'] / baseline:.2f}x |"
+            f"{row['signature_bytes']} | {fmt('keygen')} | {fmt('sign')} | "
+            f"{fmt('verify')} | {row['verify']['median_us'] / baseline:.2f}x |"
         )
-    print("\nMedian is across timed batches; p95/min/max are available in the JSON report in a future extension.")
+    print("\\nMedian/min/max are across batch averages, not per-operation latency percentiles.")
     if skipped:
         print("\nSkipped optional liboqs algorithms:")
         for reason in skipped:
