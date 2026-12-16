@@ -55,6 +55,7 @@ def classify_witness(decoded: dict, expected: str) -> None:
 def main() -> None:
     cli = os.environ.get("BITCOIN_CLI", "bitcoin-cli")
     api = os.environ.get("MEMPOOL_API_BASE", "https://mempool.space/api").rstrip("/")
+    datadir = os.environ.get("BITCOIN_DATADIR")
     checked = 0
 
     for expected_type, txid in SAMPLES.items():
@@ -68,7 +69,10 @@ def main() -> None:
             if not raw_hex or len(raw_hex) % 2:
                 raise AssertionError(f"{txid}: API returned invalid transaction hex")
 
-            command = [cli, "-regtest", "decoderawtransaction", raw_hex]
+            command = [cli, "-regtest"]
+            if datadir:
+                command.append(f"-datadir={datadir}")
+            command.extend(["decoderawtransaction", raw_hex])
             completed = subprocess.run(
                 command, check=True, capture_output=True, text=True
             )
