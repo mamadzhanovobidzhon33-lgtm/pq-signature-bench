@@ -52,6 +52,27 @@ This document distinguishes confirmed code defects from modeling limitations. Th
 
 A non-witness byte costs 4 WU. A witness byte costs 1 WU. The SegWit marker and flag are part of total serialization and therefore contribute 2 WU. CompactSize prefixes are part of the serialized bytes and must be counted at every level: input/output counts, witness item count, each witness item length, and scriptPubKey length.
 
+### Default model output (1 input, 2 outputs)
+
+The table below is generated from the current model. `tx/block` assumes a 4,000,000-WU block filled with one transaction type; `tx/s` divides by 600 seconds. These are size-only upper bounds.
+
+| Scenario | Weight, WU | vsize, vB | tx/block | tx/s |
+|---|---:|---:|---:|---:|
+| ECDSA P2WPKH (72 B signature assumption) | 562 | 141 | 7,117 | 11.862 |
+| Schnorr Taproot key path | 616 | 154 | 6,493 | 10.822 |
+| Schnorr Taproot script path, depth 0 | 685 | 172 | 5,839 | 9.732 |
+| Schnorr P2MR script path, depth 0 | 653 | 164 | 6,125 | 10.208 |
+| Schnorr P2MR script path, depth 1 | 685 | 172 | 5,839 | 9.732 |
+| FN-DSA-512 / Falcon padded reference | 2,124 | 531 | 1,883 | 3.138 |
+| ML-DSA-44 P2MR | 4,293 | 1,074 | 931 | 1.552 |
+| ML-DSA-65 P2MR | 5,822 | 1,456 | 687 | 1.145 |
+| ML-DSA-87 P2MR | 7,780 | 1,945 | 514 | 0.857 |
+| SLH-DSA-SHA2-128s P2MR | 8,447 | 2,112 | 473 | 0.788 |
+| SLH-DSA-SHA2-128f P2MR | 17,679 | 4,420 | 226 | 0.377 |
+| Hybrid Schnorr + ML-DSA-44 P2MR | 4,392 | 1,098 | 910 | 1.517 |
+
+The ML-DSA/Falcon/SLH-DSA rows are hypothetical witness layouts. Their displayed capacity does not imply they can be executed under current tapscript rules.
+
 The revised serializer constructs version, input count and inputs, output count and outputs, marker/flag, witness stacks, and locktime. It derives weight from the resulting byte arrays. It still uses dummy prevouts and outputs; it does not create a valid spend.
 
 ## Spend-path accounting
