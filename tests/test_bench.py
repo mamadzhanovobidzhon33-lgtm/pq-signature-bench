@@ -59,6 +59,15 @@ class RawTransactionSerializationTests(unittest.TestCase):
         self.assertGreater(len(two.total), len(one.total))
         self.assertGreater(two.weight, one.weight)
 
+    def test_output_witness_versions_are_distinct(self):
+        taproot = serialize_transaction((64,), 34, witness_version=1)
+        p2mr = serialize_transaction((64, 34, 1), 34, witness_version=2)
+        p2wpkh = serialize_transaction((72, 33), 22, witness_version=0)
+        # One input and two outputs: first script starts at byte offset 56.
+        self.assertEqual(taproot.stripped[56:58], b"\x51\x20")
+        self.assertEqual(p2mr.stripped[56:58], b"\x52\x20")
+        self.assertEqual(p2wpkh.stripped[56:58], b"\x00\x14")
+
     def test_invalid_transaction_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             serialize_transaction((64,), 34, inputs=0, outputs=2)
