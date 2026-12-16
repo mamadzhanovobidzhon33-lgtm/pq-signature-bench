@@ -6,7 +6,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
 
 import mainnet_transaction_crosscheck
 import bench
-from tx_serialize import compact_size, serialize_transaction
+from tx_serialize import compact_size, serialize_transaction, serialize_witness
 
 
 class CompactSizeTests(unittest.TestCase):
@@ -16,18 +16,57 @@ class CompactSizeTests(unittest.TestCase):
             with self.subTest(value=value):
                 self.assertEqual(bench.compact_size_len(value), expected)
 
-    def test_negative_compact_size_rejected(self):
-        with self.assertRaises(ValueError):
-            bench.compact_size_len(-1)
+    def test_compact_size_rejects_negative_and_overflow(self):
+        for value in (-1, 1 << 64, True, 1.5):
+            with self.subTest(value=value):
+                with self.assertRaises(ValueError):
+                    compact_size(value)
 
 
-class WitnessSerializationModelTests(unittest.TestCase):
+class SignatureSizeReferenceTests(unittest.TestCase):
+    def test_fips_204_sizes(self):
+        self.assertEqual(bench.SIGNATURE_SIZES["ML-DSA-44"], (1312, 2420))
+        self.assertEqual(bench.SIGNATURE_SIZES["ML-DSA-65"], (1952, 3309))
+        self.assertEqual(bench.SIGNATURE_SIZES["ML-DSA-87"], (2592, 4627))
+
+    def test_fips_205_sizes(self):
+        self.assertEqual(bench.SIGNATURE_SIZES["SLH-DSA-SHA2-128s"], (32, 7856))
+        self.assertEqual(bench.SIGNATURE_SIZES["SLH-DSA-SHA2-128f"], (32, 17088))
+
+    def test_falcon_padded_reference_is_not_claimed_as_fips(self):
+        self.assertEqual(
+            bench.SIGNATURE_SIZES["FN-DSA-512-Falcon-padded-reference"],
+            (897, 666),
+        )
+        row = next(r for r in bench.results() if "Falcon" in r["name"])
+        self.assertEqual(row["status"], "pre-standard reference")
+
+
+class WitnessLayoutTests(unittest.TestCase):
     def test_mldsa44_witness_size(self):
         self.assertEqual(bench.witness_serialized_size((2420, 1312, 1, 1)), 3743)
 
     def test_hybrid_elements_are_separate(self):
         scheme = bench.SCHEMES["Hybrid Schnorr + ML-DSA-44 P2MR"]
         self.assertEqual(scheme.witness_items, (64, 2420, 1312, 35, 1))
+        self.assertEqual(scheme.initial_stack_count, 3)
+
+    def test_p2mr_control_block_depths(self):
+        self.assertEqual(bench.p2mr_control_block_len(0), 1)
+        self.assertEqual(bench.p2mr_control_block_len(1), 33)
+        self.assertEqual(bench.p2mr_control_block_len(7), 225)
+        self.assertEqual(bench.p2mr_control_block_len(8), 257)
+        self.assertEqual(bench.p2mr_control_block_len(128), 4097)
+
+    def test_p2tr_control_block_has_internal_key(self):
+        self.assertEqual(bench.taproot_control_block_len(0), 33)
+        self.assertEqual(bench.taproot_control_block_len(1), 65)
+
+    def test_invalid_depth_rejected(self):
+        for depth in (-1, 129, True):
+            with self.subTest(depth=depth):
+                with self.assertRaises(ValueError):
+                    bench.p2mr_control_block_len(depth)
 
     def test_invalid_witness_length_rejected(self):
         with self.assertRaises(ValueError):
@@ -48,6 +87,17 @@ class RawTransactionSerializationTests(unittest.TestCase):
         self.assertEqual(tx.weight, 3 * len(tx.stripped) + len(tx.total))
         self.assertEqual(tx.vsize, (tx.weight + 3) // 4)
 
+    def test_p2mr_control_byte_has_required_low_bit(self):
+        witness = serialize_witness((64, 34, 1), p2mr_control_block_index=2)
+        self.assertEqual(witness[-1], 0xC1)
+        self.assertEqual(witness[-1] & 1, 1)
+
+    def test_p2mr_control_block_rejects_bad_shape_and_depth(self):
+        for length in (0, 2, 32, 4098):
+            with self.subTest(length=length):
+                with self.assertRaises(ValueError):
+                    serialize_witness((64, 34, length), p2mr_control_block_index=2)
+
     def test_serialized_lengths_match_reported_model_metrics(self):
         for row in bench.results(1, 2):
             scheme = bench.SCHEMES[row["name"]]
@@ -59,7 +109,7 @@ class RawTransactionSerializationTests(unittest.TestCase):
                 self.assertEqual(row["base_bytes"], len(tx.stripped))
                 self.assertEqual(row["total_bytes"], len(tx.total))
                 self.assertEqual(row["weight"], tx.weight)
-                self.assertEqual(row["vsize"], tx.vsize)
+                self.assertEqual(row["vsize"], (tx.weight + 3) // 4)
 
     def test_multiple_inputs_repeat_witness_serialization(self):
         one = serialize_transaction((64,), 34, inputs=1, outputs=2)
@@ -76,10 +126,15 @@ class RawTransactionSerializationTests(unittest.TestCase):
         self.assertEqual(p2wpkh.stripped[56:58], b"\\x00\\x14")
 
     def test_invalid_transaction_dimensions_rejected(self):
-        with self.assertRaises(ValueError):
-            serialize_transaction((64,), 34, inputs=0, outputs=2)
-        with self.assertRaises(ValueError):
-            serialize_transaction((64,), 34, inputs=1, outputs=0)
+        for args in (
+            ((64,), 34, 0, 2, 1),
+            ((64,), 34, 1, 0, 1),
+            ((64,), 34, True, 2, 1),
+            ((64,), 34, 1, 2, 17),
+        ):
+            with self.subTest(args=args):
+                with self.assertRaises(ValueError):
+                    serialize_transaction(*args)
 
 
 class MainnetWitnessClassificationTests(unittest.TestCase):
@@ -112,21 +167,59 @@ class TransactionModelTests(unittest.TestCase):
         self.assertEqual(row["vsize"], 154)
         self.assertEqual(row["per_block"], 6493)
 
-    def test_p2mr_schnorr_witness_overhead(self):
+    def test_p2mr_is_37_witness_bytes_larger_than_taproot_key_path(self):
         key = bench.SCHEMES["Schnorr Taproot key path"]
-        p2mr = bench.SCHEMES["Schnorr P2MR depth-zero"]
-        a = bench.transaction_weight(key.witness_items, key.script_pubkey_len)
+        p2mr = bench.SCHEMES["Schnorr P2MR script path depth-zero"]
+        a = bench.transaction_weight(
+            key.witness_items, key.script_pubkey_len,
+            witness_version=key.witness_version,
+        )
         b = bench.transaction_weight(
             p2mr.witness_items, p2mr.script_pubkey_len,
             witness_version=p2mr.witness_version,
         )
         self.assertEqual(b - a, 37)
 
+    def test_p2mr_script_path_is_32_bytes_smaller_than_p2tr_script_path(self):
+        p2tr = bench.SCHEMES["Schnorr Taproot script path depth-zero"]
+        p2mr = bench.SCHEMES["Schnorr P2MR script path depth-zero"]
+        p2tr_w = bench.transaction_weight(
+            p2tr.witness_items, p2tr.script_pubkey_len,
+            witness_version=p2tr.witness_version,
+        )
+        p2mr_w = bench.transaction_weight(
+            p2mr.witness_items, p2mr.script_pubkey_len,
+            witness_version=p2mr.witness_version,
+        )
+        self.assertEqual(p2tr_w - p2mr_w, 32)
+
+    def test_pq_stack_items_exceed_current_520_byte_limit(self):
+        for name in (
+            "ML-DSA-44 P2MR",
+            "ML-DSA-65 P2MR",
+            "ML-DSA-87 P2MR",
+            "SLH-DSA-SHA2-128s P2MR",
+            "SLH-DSA-SHA2-128f P2MR",
+            "Hybrid Schnorr + ML-DSA-44 P2MR",
+        ):
+            row = next(r for r in bench.results() if r["name"] == name)
+            with self.subTest(scheme=name):
+                self.assertFalse(row["within_520_byte_element_limit"])
+
     def test_more_inputs_or_outputs_increase_weight(self):
         scheme = bench.SCHEMES["Schnorr Taproot key path"]
-        baseline = bench.transaction_weight(scheme.witness_items, scheme.script_pubkey_len, 1, 2)
-        self.assertGreater(bench.transaction_weight(scheme.witness_items, scheme.script_pubkey_len, 2, 2), baseline)
-        self.assertGreater(bench.transaction_weight(scheme.witness_items, scheme.script_pubkey_len, 1, 3), baseline)
+        baseline = bench.transaction_weight(
+            scheme.witness_items, scheme.script_pubkey_len, 1, 2,
+            scheme.witness_version,
+        )
+        self.assertGreater(bench.transaction_weight(
+            scheme.witness_items, scheme.script_pubkey_len, 2, 2,
+            scheme.witness_version,
+        ), baseline)
+        self.assertGreater(bench.transaction_weight(
+            scheme.witness_items, scheme.script_pubkey_len, 1, 3,
+            scheme.witness_version,
+        ), baseline)
 
     def test_all_schemes_have_positive_metrics(self):
         rows = list(bench.results(1, 2))
