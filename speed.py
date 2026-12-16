@@ -32,12 +32,6 @@ def positive(value: str) -> int:
     return number
 
 
-def percentile(values: list[float], q: float) -> float:
-    ordered = sorted(values)
-    index = max(0, min(len(ordered) - 1, int((len(ordered) - 1) * q + 0.999999)))
-    return ordered[index]
-
-
 def measure(operation, n: int, repeats: int) -> dict[str, float]:
     for _ in range(min(20, n)):
         operation()
@@ -50,7 +44,6 @@ def measure(operation, n: int, repeats: int) -> dict[str, float]:
         samples.append(elapsed / n / 1000.0)
     return {
         "median_us": statistics.median(samples),
-        "p95_us": percentile(samples, 0.95),
         "min_us": min(samples),
         "max_us": max(samples),
     }
