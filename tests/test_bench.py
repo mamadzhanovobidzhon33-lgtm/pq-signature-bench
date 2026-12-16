@@ -29,7 +29,7 @@ class TransactionModelTests(unittest.TestCase):
         self.assertEqual(row["vsize"], 154)
         self.assertEqual(row["per_block"], 6493)
 
-    def test_more_inputs_or_outputs_increase_weight(self):
+    def test_bip360_depth_zero_p2mr_reference_case(self):\n        row = next(r for r in bench.results(1, 2) if r["name"] == "Schnorr P2MR (BIP-360)")\n        self.assertEqual(row["vsize"], 164)\n        self.assertEqual(row["per_block"], 6125)\n\n    def test_more_inputs_or_outputs_increase_weight(self):
         witness, spk_len = bench.SCHEMES["Schnorr Taproot"][:2]
         baseline = bench.tx_weight(witness, spk_len, 1, 2)
         self.assertGreater(bench.tx_weight(witness, spk_len, 2, 2), baseline)
