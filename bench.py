@@ -18,7 +18,7 @@ BLOCK_SECONDS = 600
 SCHEMES = {
     "ECDSA P2WPKH": ([72, 33], 22, "used today"),
     "Schnorr Taproot": ([64], 34, "used today"),
-    "Schnorr P2MR (BIP-360)": ([64, 34, 1], 34, "BIP-360 draft v0.13.0"),
+    "Schnorr P2MR (BIP-360)": ([64, 34, 33], 34, "BIP-360 draft v0.13.0; depth 1"),
     "FN-DSA-512 (Falcon)": ([666, 897], 34, "FIPS 206 not final"),
     "ML-DSA-44": ([2420, 1312], 34, "FIPS 204"),
     "ML-DSA-65": ([3309, 1952], 34, "FIPS 204"),
