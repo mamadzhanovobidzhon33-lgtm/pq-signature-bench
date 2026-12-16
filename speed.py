@@ -1,95 +1,240 @@
 #!/usr/bin/env python3
-"""Measure signing and verification time with the `cryptography` package.
+"""Primitive-level signature benchmarks with a real BIP-340 baseline.
 
-Covers ML-DSA-44/65/87 and, for reference, ECDSA secp256k1 and Ed25519.
-Not covered: Schnorr (BIP-340), SLH-DSA, FN-DSA - the package does not offer them.
-Numbers depend on the machine and are for relative comparison only.
+BIP-340 uses coincurve/libsecp256k1. ML-DSA uses cryptography when available.
+SLH-DSA and the pre-standard Falcon-512 reference can be added through
+liboqs-python when those mechanisms are enabled in the installed liboqs build.
 
-Usage: python3 speed.py [--n 2000]
+These are implementation-specific microbenchmarks over one fixed 32-byte
+message, not Bitcoin transaction-validation or full-node benchmarks.
 """
 import argparse
-import os
+import importlib.metadata
+import platform
 import statistics
+import sys
 import time
 
-from cryptography.hazmat.primitives import hashes
-from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa
-
-MSG = os.urandom(32)  # stands in for a transaction digest
+MESSAGE = bytes.fromhex(
+    "000102030405060708090a0b0c0d0e0f"
+    "101112131415161718191a1b1c1d1e1f"
+)
+AUX_RANDOMNESS = bytes(32)  # BIP-340 test-style fixed aux randomness for repeatability.
 
 
 def positive(value: str) -> int:
-    n = int(value)
-    if n < 1:
+    try:
+        number = int(value)
+    except ValueError as exc:
+        raise argparse.ArgumentTypeError("must be an integer") from exc
+    if number < 1:
         raise argparse.ArgumentTypeError("must be at least 1")
-    return n
+    return number
 
 
-def bench(fn, n):
-    for _ in range(min(50, n)):  # warm-up
-        fn()
-    runs = []
-    for _ in range(5):
-        t = time.perf_counter()
+def percentile(values: list[float], q: float) -> float:
+    ordered = sorted(values)
+    index = max(0, min(len(ordered) - 1, int((len(ordered) - 1) * q + 0.999999)))
+    return ordered[index]
+
+
+def measure(operation, n: int, repeats: int) -> dict[str, float]:
+    for _ in range(min(20, n)):
+        operation()
+    samples = []
+    for _ in range(repeats):
+        start = time.perf_counter_ns()
         for _ in range(n):
-            fn()
-        runs.append((time.perf_counter() - t) / n)
-    return statistics.median(runs) * 1e6  # microseconds per operation
+            operation()
+        elapsed = time.perf_counter_ns() - start
+        samples.append(elapsed / n / 1000.0)
+    return {
+        "median_us": statistics.median(samples),
+        "p95_us": percentile(samples, 0.95),
+        "min_us": min(samples),
+        "max_us": max(samples),
+    }
 
 
-def case_mldsa(cls_priv):
-    sk = cls_priv.generate()
-    pk = sk.public_key()
-    sig = sk.sign(MSG)
-    pk.verify(sig, MSG)
-    return (lambda: sk.sign(MSG)), (lambda: pk.verify(sig, MSG)), len(sig)
+def package_version(name: str) -> str:
+    try:
+        return importlib.metadata.version(name)
+    except importlib.metadata.PackageNotFoundError:
+        return "not installed"
 
 
-def case_ecdsa():
-    sk = ec.generate_private_key(ec.SECP256K1())
-    pk = sk.public_key()
-    sig = sk.sign(MSG, ec.ECDSA(hashes.SHA256()))
-    pk.verify(sig, MSG, ec.ECDSA(hashes.SHA256()))
-    return (
-        (lambda: sk.sign(MSG, ec.ECDSA(hashes.SHA256()))),
-        (lambda: pk.verify(sig, MSG, ec.ECDSA(hashes.SHA256()))),
-        len(sig),
+def make_bip340_case():
+    try:
+        from coincurve import PrivateKey, PublicKeyXOnly
+    except ImportError as exc:
+        raise RuntimeError(
+            "BIP-340 baseline requires coincurve. Install requirements-speed.txt"
+        ) from exc
+
+    def keygen():
+        return PrivateKey()
+
+    secret = keygen()
+    xonly = secret.public_key.format()[1:]
+    public = PublicKeyXOnly(xonly)
+    signature = secret.sign_schnorr(MESSAGE, aux_randomness=AUX_RANDOMNESS)
+
+    def sign():
+        return secret.sign_schnorr(MESSAGE, aux_randomness=AUX_RANDOMNESS)
+
+    def verify():
+        if not public.verify(signature, MESSAGE):
+            raise RuntimeError("BIP-340 verification unexpectedly failed")
+
+    if len(signature) != 64 or not public.verify(signature, MESSAGE):
+        raise RuntimeError("BIP-340 self-test failed")
+    return {
+        "name": "Schnorr BIP-340",
+        "backend": f"coincurve {package_version('coincurve')} / libsecp256k1",
+        "keygen": keygen,
+        "sign": sign,
+        "verify": verify,
+        "public_key_bytes": len(xonly),
+        "signature_bytes": len(signature),
+    }
+
+
+def make_cryptography_mldsa_cases():
+    try:
+        from cryptography.hazmat.primitives import serialization
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+    except (ImportError, AttributeError):
+        return []
+
+    cases = []
+    for name, key_class in (
+        ("ML-DSA-44", getattr(mldsa, "MLDSA44PrivateKey", None)),
+        ("ML-DSA-65", getattr(mldsa, "MLDSA65PrivateKey", None)),
+        ("ML-DSA-87", getattr(mldsa, "MLDSA87PrivateKey", None)),
+    ):
+        if key_class is None:
+            continue
+        secret = key_class.generate()
+        public = secret.public_key()
+        signature = secret.sign(MESSAGE)
+        public.verify(signature, MESSAGE)
+        public_bytes = public.public_bytes(
+            serialization.Encoding.Raw, serialization.PublicFormat.Raw
+        )
+
+        def make_case(label, cls, sk, pk, sig, pk_bytes):
+            return {
+                "name": label,
+                "backend": f"cryptography {package_version('cryptography')}",
+                "keygen": cls.generate,
+                "sign": lambda: sk.sign(MESSAGE),
+                "verify": lambda: pk.verify(sig, MESSAGE),
+                "public_key_bytes": pk_bytes,
+                "signature_bytes": len(sig),
+            }
+
+        cases.append(make_case(name, key_class, secret, public, signature, len(public_bytes)))
+    return cases
+
+
+def make_liboqs_cases():
+    try:
+        import oqs
+    except ImportError:
+        return [], ["liboqs-python is not installed"]
+
+    enabled = set(oqs.get_enabled_sig_mechanisms())
+    wanted = (
+        ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128s"),
+        ("SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-128f"),
+        ("Falcon-512", "Falcon-512 (pre-standard reference)"),
     )
+    cases = []
+    skipped = []
+    for mechanism, label in wanted:
+        if mechanism not in enabled:
+            skipped.append(f"{mechanism}: not enabled in this liboqs build")
+            continue
+        signer = oqs.Signature(mechanism)
+        public_bytes = signer.generate_keypair()
+        signature = signer.sign(MESSAGE)
+        verifier = oqs.Signature(mechanism, public_bytes)
+        if not verifier.verify(MESSAGE, signature):
+            raise RuntimeError(f"{mechanism} self-test failed")
+
+        def make_case(algorithm, display, sign_context, verify_context, pk, sig):
+            return {
+                "name": display,
+                "backend": f"liboqs {package_version('liboqs-python')} ({algorithm})",
+                "keygen": lambda: oqs.Signature(algorithm).generate_keypair(),
+                "sign": lambda: sign_context.sign(MESSAGE),
+                "verify": lambda: verify_context.verify(MESSAGE, sig),
+                "public_key_bytes": len(pk),
+                "signature_bytes": len(sig),
+            }
+
+        cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature))
+    return cases, skipped
 
 
-def case_ed25519():
-    sk = ed25519.Ed25519PrivateKey.generate()
-    pk = sk.public_key()
-    sig = sk.sign(MSG)
-    pk.verify(sig, MSG)
-    return (lambda: sk.sign(MSG)), (lambda: pk.verify(sig, MSG)), len(sig)
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
+    parser.add_argument("--n", type=positive, default=200, help="operations per timed batch")
+    parser.add_argument("--repeats", type=positive, default=7, help="timed batches per operation")
+    parser.add_argument(
+        "--include-oqs", action="store_true",
+        help="include SLH-DSA and Falcon-512 if enabled in liboqs",
+    )
+    args = parser.parse_args()
 
+    print(f"Python: {sys.version.split()[0]} | OS: {platform.platform()}")
+    print(f"Message: fixed {len(MESSAGE)}-byte digest | n={args.n} | repeats={args.repeats}")
+    print("BIP-340 aux randomness: fixed all-zero 32 bytes (repeatable benchmark mode).\n")
 
-CASES = {
-    "ECDSA secp256k1": case_ecdsa,
-    "Ed25519": case_ed25519,
-    "ML-DSA-44": lambda: case_mldsa(mldsa.MLDSA44PrivateKey),
-    "ML-DSA-65": lambda: case_mldsa(mldsa.MLDSA65PrivateKey),
-    "ML-DSA-87": lambda: case_mldsa(mldsa.MLDSA87PrivateKey),
-}
-
-
-def main():
-    ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--n", type=positive, default=2000, help="operations per run")
-    args = ap.parse_args()
+    cases = [make_bip340_case()]
+    cases.extend(make_cryptography_mldsa_cases())
+    skipped = []
+    if args.include_oqs:
+        oqs_cases, skipped = make_liboqs_cases()
+        cases.extend(oqs_cases)
 
     rows = []
-    for name, make in CASES.items():
-        sign, verify, size = make()
-        rows.append((name, size, bench(sign, args.n), bench(verify, args.n)))
+    for case in cases:
+        row = {
+            "name": case["name"],
+            "backend": case["backend"],
+            "public_key_bytes": case["public_key_bytes"],
+            "signature_bytes": case["signature_bytes"],
+            "keygen": measure(case["keygen"], args.n, args.repeats),
+            "sign": measure(case["sign"], args.n, args.repeats),
+            "verify": measure(case["verify"], args.n, args.repeats),
+        }
+        rows.append(row)
 
-    base = next(r[3] for r in rows if r[0] == "ECDSA secp256k1")
-    print(f"{args.n} ops per run, median of 5 runs\n")
-    print("| Scheme | Signature, B | Sign, us | Verify, us | Verify vs ECDSA |")
-    print("|---|---:|---:|---:|---:|")
-    for name, size, s, v in rows:
-        print(f"| {name} | {size} | {s:.0f} | {v:.0f} | {v / base:.2f}x |")
+    baseline = next(row["verify"]["median_us"] for row in rows if row["name"] == "Schnorr BIP-340")
+    print("| Scheme | Backend | PK B | Sig B | Keygen µs | Sign µs | Verify µs | Verify / BIP-340 |")
+    print("|---|---|---:|---:|---:|---:|---:|---:|")
+    for row in rows:
+        print(
+            f"| {row['name']} | {row['backend']} | {row['public_key_bytes']} | "
+            f"{row['signature_bytes']} | {row['keygen']['median_us']:.1f} | "
+            f"{row['sign']['median_us']:.1f} | {row['verify']['median_us']:.1f} | "
+            f"{row['verify']['median_us'] / baseline:.2f}x |"
+        )
+    print("\nMedian is across timed batches; p95/min/max are available in the JSON report in a future extension.")
+    if skipped:
+        print("\nSkipped optional liboqs algorithms:")
+        for reason in skipped:
+            print(f"- {reason}")
+    if not any(row["name"].startswith("ML-DSA") for row in rows):
+        print("\nWARNING: cryptography ML-DSA API unavailable; only BIP-340 was measured.")
+
+    print(
+        "\nInterpretation limits: this measures primitive calls in different libraries. "
+        "It excludes Bitcoin sighash construction, script interpreter overhead, "
+        "batching, cache effects, adversarial inputs, node-level DoS accounting, "
+        "and end-to-end block validation."
+    )
 
 
 if __name__ == "__main__":
