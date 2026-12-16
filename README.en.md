@@ -60,37 +60,41 @@ Measured with the `cryptography` package (OpenSSL), 2 cores of a 2.3 GHz Xeon, m
 | ML-DSA-65 | 3309 | 709 | 138 |
 | ML-DSA-87 | 4627 | 849 | 217 |
 
-**How to read this.** ML-DSA verifies quickly, comparable to Ed25519. The bottleneck is size, not CPU: signatures are 30-60x larger. Do not conclude "ML-DSA is faster than ECDSA": Bitcoin uses the highly optimized libsecp256k1, while here secp256k1 runs on generic OpenSSL, which is much slower. A fair comparison needs libsecp256k1. Schnorr (BIP-340), SLH-DSA and FN-DSA are not measured because the package does not offer them. The measured ML-DSA signature lengths match the size table above (2420, 3309, 4627).
+**How to read this.** ML-DSA verifies quickly, comparable to Ed25519. The bottleneck is size, not CPU: signatures are 30-60x larger. Do not conclude "ML-DSA is faster than ECDSA": Bitcoin uses the highly optimized libsecp256k1, while here secp256k1 runs on generic OpenSSL, which is much slower. For the libsecp256k1 comparison and for Schnorr (BIP-340), SLH-DSA and FN-DSA, which this package lacks, see the liboqs section below. The measured ML-DSA signature lengths match the size table above (2420, 3309, 4627).
 
 Run: `python3 speed.py`
 
-## Speed via liboqs (liboqs_speed.c)
+## Speed via liboqs and libsecp256k1 (liboqs_speed.c)
 
-Measured in C with [liboqs](https://github.com/open-quantum-safe/liboqs) 0.17.0 (static build, no OpenSSL, optimized code chosen by CPU features at runtime). Same 2 cores of a 2.3 GHz Xeon, 32-byte message, median of 5 runs of about 200 ms each:
+Measured in C: post-quantum schemes through [liboqs](https://github.com/open-quantum-safe/liboqs) 0.17.0 (static build, no OpenSSL, optimized code chosen by CPU features at runtime), ECDSA and BIP-340 Schnorr through [libsecp256k1](https://github.com/bitcoin-core/secp256k1) v0.8.0, the same library Bitcoin Core uses. Same 2 cores of a 2.3 GHz Xeon, 32-byte message, median of 5 runs of about 200 ms each:
 
 | Scheme | Public key, B | Signature, B | Verify, us | Verifies/s | Sign, us |
 |---|---:|---:|---:|---:|---:|
-| ML-DSA-44 | 1312 | 2420 | 15.2 | 65,689 | 49 |
-| ML-DSA-65 | 1952 | 3309 | 23.8 | 41,947 | 81 |
-| ML-DSA-87 | 2592 | 4627 | 35.1 | 28,484 | 92 |
-| Falcon-512 | 897 | 656* | 30.7 | 32,619 | 171 |
-| Falcon-padded-512 | 897 | 666 | 30.8 | 32,499 | 173 |
-| SLH-DSA-SHA2-128s | 32 | 7856 | 469 | 2,133 | 447,990 |
-| SLH-DSA-SHA2-128f | 32 | 17088 | 1,254 | 798 | 21,305 |
-| SLH-DSA-SHAKE-128s | 32 | 7856 | 784 | 1,276 | 791,188 |
-| SLH-DSA-SHAKE-128f | 32 | 17088 | 2,346 | 426 | 37,842 |
+| ECDSA secp256k1 | 33 | 64 | 28.1 | 35,639 | 19 |
+| Schnorr BIP-340 | 32 | 64 | 28.8 | 34,751 | 14 |
+| ML-DSA-44 | 1312 | 2420 | 14.8 | 67,764 | 51 |
+| ML-DSA-65 | 1952 | 3309 | 23.8 | 41,945 | 80 |
+| ML-DSA-87 | 2592 | 4627 | 35.5 | 28,182 | 94 |
+| Falcon-512 | 897 | 652* | 30.6 | 32,671 | 174 |
+| Falcon-padded-512 | 897 | 666 | 30.6 | 32,696 | 172 |
+| SLH-DSA-SHA2-128s | 32 | 7856 | 479 | 2,088 | 449,797 |
+| SLH-DSA-SHA2-128f | 32 | 17088 | 1,291 | 774 | 21,320 |
+| SLH-DSA-SHAKE-128s | 32 | 7856 | 774 | 1,292 | 790,850 |
+| SLH-DSA-SHAKE-128f | 32 | 17088 | 2,275 | 440 | 37,143 |
 
-\* Unpadded Falcon-512 has a variable signature length; the figure is the length of one signature from the run. The size model uses the fixed 666 (padded).
+\* Unpadded Falcon-512 has a variable signature length; the figure is the length of one signature from the run. The size model uses the fixed 666 (padded). The ECDSA signature here is the 64-byte compact form; the size model assumes 72 (DER).
 
 **How to read this.**
 
-- ML-DSA and Falcon verify in tens of microseconds: tens of thousands of verifications per second on one core. CPU is not the bottleneck.
-- SLH-DSA verifies 30-155x slower than ML-DSA-44 (0.5-2.3 ms) and signs very slowly: up to 0.8 s for the `s` variants. The `f` variants sign faster, but signatures are twice as large and verification is slower.
-- SHAKE variants are about 1.7-1.9x slower than SHA2. The cause was not investigated.
-- Do not compare these numbers directly with `speed.py`: that script calls from Python through `cryptography`, this one is plain C. The gap (e.g. 91 us vs 15 us for ML-DSA-44) includes interpreter overhead and different implementations. Compare schemes within one script.
-- liboqs has no classical schemes (ECDSA, Schnorr), so there is still no comparison with today's Bitcoin: that needs libsecp256k1.
+- ML-DSA-44 verifies about twice as fast as ECDSA and Schnorr in libsecp256k1 (15 vs 28 us), ML-DSA-65 slightly faster (24 us), ML-DSA-87 and Falcon-512 9-26% slower (31-36 us). Verification speed is the same order as today's schemes; the constraint is signature size, not CPU.
+- ML-DSA signs 3-7x slower (51-94 us) and Falcon-512 9-12x slower (174 us) than ECDSA and Schnorr (14-19 us).
+- SLH-DSA verifies 30-155x slower than ML-DSA-44 (0.5-2.3 ms), i.e. 17-81x slower than ECDSA, and signs very slowly: up to 0.8 s for the `s` variants. The `f` variants sign faster, but signatures are twice as large and verification is slower.
+- SHAKE variants are about 1.6-1.8x slower than SHA2. The cause was not investigated.
+- If a block consists entirely of "1 input, 2 outputs" transactions from the `bench.py` model, verifying all signatures on one core takes about 187 ms for Schnorr (6,493 transactions), about 14 ms for ML-DSA-44 (932), about 58 ms for Falcon-512 (1,886) and about 290 ms for SLH-DSA-SHA2-128f (226). Post-quantum blocks are not necessarily more expensive to verify: they hold fewer transactions. This is a rough estimate: the model's transaction count multiplied by the time measured here.
+- Do not compare these numbers directly with `speed.py`: that script calls from Python through OpenSSL, this one is plain C. For ECDSA the gap is 256 us vs 28 us (9x), for ML-DSA-44 91 us vs 15 us. Concluding "ML-DSA is faster than ECDSA" from `speed.py` alone would be wrong for exactly this reason; compare schemes within one script.
+- For ECDSA and Schnorr the verify time includes parsing the key and signature (as a node does); liboqs takes raw bytes. Batch Schnorr verification is not used: single verification matches how Bitcoin Core checks inputs today.
 - Before timing, each scheme is checked: a valid signature is accepted, a signature with one flipped byte and a message with one flipped bit are rejected.
-- Re-running gives results within a few percent; the machine is shared, so absolute values will differ elsewhere.
+- Re-running gives results within a few percent (up to ~5% for SLH-DSA-SHAKE); the machine is shared, so absolute values will differ elsewhere.
 
 Run (needs gcc, cmake, git; ninja optional):
 
@@ -99,13 +103,12 @@ Run (needs gcc, cmake, git; ninja optional):
     ./liboqs_speed --no-sign       # verify only, faster
     ./liboqs_speed --ms 500        # longer runs, less noise
 
-Another liboqs version: `LIBOQS_TAG=0.16.0 ./build_oqs.sh`.
+Other library versions: `LIBOQS_TAG=0.16.0 SECP256K1_TAG=v0.7.1 ./build_oqs.sh`. Without libsecp256k1 (liboqs only): `SECP256K1_TAG=none ./build_oqs.sh`.
 
 ## Next
 
-1. Compare against libsecp256k1 (ECDSA and BIP-340 Schnorr) in the same C benchmark; SLH-DSA and FN-DSA are now covered via liboqs.
-2. Model the BIP-360 witness.
-3. Check sizes directly against FIPS 204 and 205.
+1. Model the BIP-360 witness.
+2. Check sizes directly against FIPS 204 and 205.
 
 ## License
 

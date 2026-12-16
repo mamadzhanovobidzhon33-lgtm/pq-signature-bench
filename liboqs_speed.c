@@ -1,9 +1,11 @@
 /*
- * Measure signature verification (and signing) time with liboqs.
+ * Measure signature verification (and signing) time with liboqs and libsecp256k1.
  *
- * Covers ML-DSA-44/65/87, Falcon-512 (padded and unpadded), SLH-DSA-128s/128f
- * (SHA2 and SHAKE variants). Not covered: ECDSA/Schnorr (liboqs has no classical
- * schemes) - use libsecp256k1 for that, see README.
+ * liboqs: ML-DSA-44/65/87, Falcon-512 (padded and unpadded), SLH-DSA-128s/128f
+ * (SHA2 and SHAKE variants).
+ * libsecp256k1 (built with -DHAVE_SECP256K1): ECDSA and BIP-340 Schnorr, the
+ * schemes Bitcoin uses today. Their verify time includes parsing the public key
+ * and signature, as a node does for every input; liboqs takes raw bytes.
  *
  * Numbers depend on the machine and are for relative comparison only.
  *
@@ -60,6 +62,46 @@ static int do_sign(ctx_t *c) {
     return OQS_SIG_sign(c->sig, c->out, &len, c->msg, MSG_LEN, c->sk) == OQS_SUCCESS;
 }
 
+#ifdef HAVE_SECP256K1
+#include <secp256k1.h>
+#include <secp256k1_extrakeys.h>
+#include <secp256k1_schnorrsig.h>
+
+static secp256k1_context *sp_ctx;
+static secp256k1_keypair sp_keypair;
+
+static int ecdsa_verify(ctx_t *c) {
+    secp256k1_pubkey pk;
+    secp256k1_ecdsa_signature s;
+    return secp256k1_ec_pubkey_parse(sp_ctx, &pk, c->pk, 33) &&
+           secp256k1_ecdsa_signature_parse_compact(sp_ctx, &s, c->signature) &&
+           secp256k1_ecdsa_verify(sp_ctx, &s, c->msg, &pk);
+}
+
+static int ecdsa_sign(ctx_t *c) {
+    secp256k1_ecdsa_signature s;
+    return secp256k1_ecdsa_sign(sp_ctx, &s, c->msg, c->sk, NULL, NULL) &&
+           secp256k1_ecdsa_signature_serialize_compact(sp_ctx, c->out, &s);
+}
+
+static int schnorr_verify(ctx_t *c) {
+    secp256k1_xonly_pubkey pk;
+    return secp256k1_xonly_pubkey_parse(sp_ctx, &pk, c->pk) &&
+           secp256k1_schnorrsig_verify(sp_ctx, c->signature, c->msg, MSG_LEN, &pk);
+}
+
+static int schnorr_sign(ctx_t *c) {
+    return secp256k1_schnorrsig_sign32(sp_ctx, c->out, c->msg, &sp_keypair, NULL);
+}
+#endif
+
+static void print_row(const char *name, size_t pk_len, size_t sig_len, double verify, double sign) {
+    printf("| %s | %zu | %zu | %.1f | %.0f |", name, pk_len, sig_len, verify, 1e6 / verify);
+    if (sign >= 0) printf(" %.0f |", sign);
+    printf("\n");
+    fflush(stdout);
+}
+
 /* Median time per call in microseconds; each of RUNS runs lasts about budget_ms. */
 static double bench(int (*fn)(ctx_t *), ctx_t *c, double budget_ms, int *ok) {
     for (int i = 0; i < 3; i++) *ok &= fn(c); /* warm-up */
@@ -102,6 +144,56 @@ int main(int argc, char **argv) {
     uint8_t msg[MSG_LEN];
     OQS_randombytes(msg, sizeof msg);
 
+#ifdef HAVE_SECP256K1
+    {
+        sp_ctx = secp256k1_context_create(SECP256K1_CONTEXT_NONE);
+        uint8_t sk[32], pk33[33], xonly[32], out[64], ecdsa_sig[64], schnorr_sig[64];
+        do OQS_randombytes(sk, sizeof sk); while (!secp256k1_ec_seckey_verify(sp_ctx, sk));
+
+        secp256k1_pubkey pub;
+        secp256k1_ecdsa_signature es;
+        secp256k1_xonly_pubkey xpk;
+        size_t pk_len = sizeof pk33;
+        int ok = secp256k1_ec_pubkey_create(sp_ctx, &pub, sk) &&
+                 secp256k1_ec_pubkey_serialize(sp_ctx, pk33, &pk_len, &pub, SECP256K1_EC_COMPRESSED) &&
+                 secp256k1_ecdsa_sign(sp_ctx, &es, msg, sk, NULL, NULL) &&
+                 secp256k1_ecdsa_signature_serialize_compact(sp_ctx, ecdsa_sig, &es) &&
+                 secp256k1_keypair_create(sp_ctx, &sp_keypair, sk) &&
+                 secp256k1_keypair_xonly_pub(sp_ctx, &xpk, NULL, &sp_keypair) &&
+                 secp256k1_xonly_pubkey_serialize(sp_ctx, xonly, &xpk) &&
+                 secp256k1_schnorrsig_sign32(sp_ctx, schnorr_sig, msg, &sp_keypair, NULL);
+
+        ctx_t ce = {NULL, msg, ecdsa_sig, pk33, sk, out, 64};
+        ctx_t cs = {NULL, msg, schnorr_sig, xonly, sk, out, 64};
+
+        /* Same sanity check as for liboqs: good accepted, tampered signature and message rejected. */
+        ok = ok && ecdsa_verify(&ce) && schnorr_verify(&cs);
+        ecdsa_sig[10] ^= 1;
+        schnorr_sig[10] ^= 1;
+        ok = ok && !ecdsa_verify(&ce) && !schnorr_verify(&cs);
+        ecdsa_sig[10] ^= 1;
+        schnorr_sig[10] ^= 1;
+        msg[0] ^= 1;
+        ok = ok && !ecdsa_verify(&ce) && !schnorr_verify(&cs);
+        msg[0] ^= 1;
+        if (!ok) {
+            fprintf(stderr, "libsecp256k1: setup or sanity check failed\n");
+            return 1;
+        }
+
+        int run_ok = 1;
+        double v = bench(ecdsa_verify, &ce, budget_ms, &run_ok);
+        print_row("ECDSA secp256k1 (libsecp256k1)", 33, 64, v, with_sign ? bench(ecdsa_sign, &ce, budget_ms, &run_ok) : -1);
+        v = bench(schnorr_verify, &cs, budget_ms, &run_ok);
+        print_row("Schnorr BIP-340 (libsecp256k1)", 32, 64, v, with_sign ? bench(schnorr_sign, &cs, budget_ms, &run_ok) : -1);
+        if (!run_ok) {
+            fprintf(stderr, "libsecp256k1: an operation failed during timing\n");
+            failed = 1;
+        }
+        secp256k1_context_destroy(sp_ctx);
+    }
+#endif
+
     for (size_t a = 0; a < sizeof ALGS / sizeof ALGS[0]; a++) {
         OQS_SIG *sig = OQS_SIG_new(ALGS[a]);
         if (!sig) {
@@ -136,10 +228,8 @@ int main(int argc, char **argv) {
         ctx_t c = {sig, msg, sg, pk, sk, out, sig_len};
         int run_ok = 1;
         double v = bench(do_verify, &c, budget_ms, &run_ok);
-        printf("| %s | %zu | %zu | %.1f | %.0f |", sig->method_name, sig->length_public_key, sig_len, v, 1e6 / v);
-        if (with_sign) printf(" %.0f |", bench(do_sign, &c, budget_ms, &run_ok));
-        printf("\n");
-        fflush(stdout);
+        double s = with_sign ? bench(do_sign, &c, budget_ms, &run_ok) : -1;
+        print_row(sig->method_name, sig->length_public_key, sig_len, v, s);
         if (!run_ok) {
             fprintf(stderr, "%s: an operation failed during timing\n", ALGS[a]);
             failed = 1;
