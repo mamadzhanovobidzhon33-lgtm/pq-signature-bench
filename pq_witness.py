@@ -59,6 +59,8 @@ def build_mldsa44_p2mr_witness(
         raise TypeError("control block must be bytes")
     if len(control_block) < 1 or (len(control_block) - 1) % 32:
         raise ValueError("control block length must be 1 + 32*m bytes")
+    if control_block[0] & 1 != 1:
+        raise ValueError("P2MR control byte low bit must be 1")
     depth = (len(control_block) - 1) // 32
     if depth > MAX_P2MR_CONTROL_BLOCK_DEPTH:
         raise ValueError("control block depth exceeds BIP-360 limit")
