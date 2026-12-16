@@ -98,6 +98,30 @@ class RawTransactionSerializationTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     serialize_witness((64, 34, length), p2mr_control_block_index=2)
 
+    def test_p2mr_control_block_compact_size_boundary_at_depth_eight(self):
+        depth_seven = serialize_witness(
+            (64, 34, bench.p2mr_control_block_len(7)),
+            p2mr_control_block_index=2,
+        )
+        depth_eight = serialize_witness(
+            (64, 34, bench.p2mr_control_block_len(8)),
+            p2mr_control_block_index=2,
+        )
+        # 32 additional path bytes plus a 2-byte CompactSize prefix increase.
+        self.assertEqual(len(depth_eight) - len(depth_seven), 34)
+
+    def test_p2mr_vs_p2tr_control_block_saving_at_depth_seven(self):
+        p2mr = serialize_witness(
+            (64, 34, bench.p2mr_control_block_len(7)),
+            p2mr_control_block_index=2,
+        )
+        taproot = serialize_witness(
+            (64, 34, bench.taproot_control_block_len(7)),
+        )
+        # At depth 7 P2TR's 257-byte control block uses a 3-byte prefix;
+        # P2MR's 225-byte control block still uses a 1-byte prefix.
+        self.assertEqual(len(taproot) - len(p2mr), 34)
+
     def test_serialized_lengths_match_reported_model_metrics(self):
         for row in bench.results(1, 2):
             scheme = bench.SCHEMES[row["name"]]
