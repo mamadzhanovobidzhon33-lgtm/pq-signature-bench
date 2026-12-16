@@ -78,7 +78,8 @@ def make_bip340_case():
     def verify():
         return public.verify(signature, MESSAGE)
 
-    if len(signature) != 64 or not verify():
+    wrong_message = bytes((MESSAGE[0] ^ 1,)) + MESSAGE[1:]
+    if len(signature) != 64 or not verify() or public.verify(signature, wrong_message):
         raise RuntimeError("BIP-340 self-test failed")
     return {
         "name": "Schnorr BIP-340",
@@ -117,8 +118,13 @@ def make_cryptography_mldsa_cases():
                 return False
             return True
 
-        if not verify():
-            raise RuntimeError(f"{name} self-test failed")
+        wrong_message = bytes((MESSAGE[0] ^ 1,)) + MESSAGE[1:]
+        try:
+            public.verify(signature, wrong_message)
+        except InvalidSignature:
+            invalid_rejected = True
+        else:
+            invalid_rejected = False
         public_bytes = public.public_bytes(
             serialization.Encoding.Raw, serialization.PublicFormat.Raw
         )
@@ -134,6 +140,13 @@ def make_cryptography_mldsa_cases():
                 "signature_bytes": len(sig),
             }
 
+        expected_sizes = {
+            "ML-DSA-44": (1312, 2420),
+            "ML-DSA-65": (1952, 3309),
+            "ML-DSA-87": (2592, 4627),
+        }[name]
+        if (len(public_bytes), len(signature)) != expected_sizes or not verify() or not invalid_rejected:
+            raise RuntimeError(f"{name} self-test or size check failed")
         cases.append(make_case(name, key_class, secret, public, signature, len(public_bytes), verify))
     return cases
 
@@ -163,8 +176,15 @@ def make_liboqs_cases():
         def verify(verify_context=verifier, sig=signature, pk=public_bytes):
             return verify_context.verify(MESSAGE, sig, pk)
 
-        if not verify():
-            raise RuntimeError(f"{mechanism} self-test failed")
+        wrong_message = bytes((MESSAGE[0] ^ 1,)) + MESSAGE[1:]
+        invalid_rejected = not verifier.verify(wrong_message, signature, public_bytes)
+        expected_sizes = {
+            "SLH-DSA-SHA2-128s": (32, 7856),
+            "SLH-DSA-SHA2-128f": (32, 17088),
+            "Falcon-padded-512": (897, 666),
+        }[mechanism]
+        if (len(public_bytes), len(signature)) != expected_sizes or not verify() or not invalid_rejected:
+            raise RuntimeError(f"{mechanism} self-test or size check failed")
 
         def make_case(algorithm, display, sign_context, verify_context, pk, sig, verify_fn):
             return {
