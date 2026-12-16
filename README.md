@@ -63,7 +63,7 @@ ML-DSA размеры приведены по FIPS 204, SLH-DSA — по FIPS 20
 
 ## Speed benchmark
 
-`speed.py` использует BIP-340 через coincurve/libsecp256k1 как Bitcoin-relevant baseline, cryptography для ML-DSA и опциональный liboqs для SLH-DSA/Falcon, если алгоритмы включены в локальную сборку. Это microbenchmark криптографических примитивов, не измерение Bitcoin Core node validation. Библиотека и backend выводятся рядом с результатами.
+`speed.py` использует BIP-340 через coincurve/libsecp256k1 как Bitcoin-relevant baseline, cryptography для ML-DSA и опциональный liboqs-python 0.17.0 для SLH-DSA/Falcon-padded-512, если алгоритмы включены в локальную сборку. Это microbenchmark криптографических примитивов, не измерение Bitcoin Core node validation. Библиотека и backend выводятся рядом с результатами.
 
 Подробный code review, приоритеты, формулы и дальнейший roadmap: [CODE_REVIEW.md](CODE_REVIEW.md) и [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
 
