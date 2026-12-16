@@ -18,6 +18,13 @@ from cryptography.hazmat.primitives.asymmetric import ec, ed25519, mldsa
 MSG = os.urandom(32)  # stands in for a transaction digest
 
 
+def positive(value: str) -> int:
+    n = int(value)
+    if n < 1:
+        raise argparse.ArgumentTypeError("must be at least 1")
+    return n
+
+
 def bench(fn, n):
     for _ in range(min(50, n)):  # warm-up
         fn()
@@ -69,7 +76,7 @@ CASES = {
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    ap.add_argument("--n", type=int, default=2000, help="operations per run")
+    ap.add_argument("--n", type=positive, default=2000, help="operations per run")
     args = ap.parse_args()
 
     rows = []
