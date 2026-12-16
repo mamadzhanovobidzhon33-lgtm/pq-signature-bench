@@ -1,0 +1,52 @@
+name: Bitcoin Core serialization cross-check
+
+on:
+  push:
+    branches: [transaction-model-v2]
+  pull_request:
+
+jobs:
+  bitcoin-core-cross-check:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - name: Download and verify Bitcoin Core
+        shell: bash
+        run: |
+          set -euo pipefail
+          VERSION="32.1"
+          ARCHIVE="bitcoin-${VERSION}-x86_64-linux-gnu.tar.gz"
+          BASE="https://bitcoincore.org/bin/bitcoin-core-${VERSION}"
+          curl --fail --location --silent --show-error "${BASE}/${ARCHIVE}" -o "${ARCHIVE}"
+          curl --fail --location --silent --show-error "${BASE}/SHA256SUMS" -o SHA256SUMS
+          grep " ${ARCHIVE}$" SHA256SUMS | sha256sum --check
+          tar -xzf "${ARCHIVE}"
+          echo "$PWD/bitcoin-${VERSION}/bin" >> "$GITHUB_PATH"
+      - name: Start isolated regtest node
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/bitcoin-regtest"
+          bitcoind -regtest -daemon \
+            -datadir="$RUNNER_TEMP/bitcoin-regtest" \
+            -rpcuser=pqbench -rpcpassword=pqbench-ci-only
+          bitcoin-cli -regtest -rpcwait \
+            -datadir="$RUNNER_TEMP/bitcoin-regtest" \
+            -rpcuser=pqbench -rpcpassword=pqbench-ci-only getblockchaininfo >/dev/null
+      - name: Compare serializer with Bitcoin Core decoderawtransaction
+        env:
+          BITCOIN_CLI: bitcoin-cli
+          BITCOIN_RPC_USER: pqbench
+          BITCOIN_RPC_PASSWORD: pqbench-ci-only
+        run: python scripts/bitcoin_core_crosscheck.py
+      - name: Stop regtest node
+        if: always()
+        run: |
+          bitcoin-cli -regtest \
+            -datadir="$RUNNER_TEMP/bitcoin-regtest" \
+            -rpcuser=pqbench -rpcpassword=pqbench-ci-only stop || true
