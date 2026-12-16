@@ -164,6 +164,7 @@ def make_liboqs_cases():
                 "verify": lambda: verify_context.verify(MESSAGE, sig),
                 "public_key_bytes": len(pk),
                 "signature_bytes": len(sig),
+                "cleanup": lambda: (sign_context.free(), verify_context.free()),
             }
 
         cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature))
@@ -197,17 +198,23 @@ def main() -> None:
         cases.extend(oqs_cases)
 
     rows = []
-    for case in cases:
-        row = {
-            "name": case["name"],
-            "backend": case["backend"],
-            "public_key_bytes": case["public_key_bytes"],
-            "signature_bytes": case["signature_bytes"],
-            "keygen": measure(case["keygen"], args.n, args.repeats),
-            "sign": measure(case["sign"], args.n, args.repeats),
-            "verify": measure(case["verify"], args.n, args.repeats),
-        }
-        rows.append(row)
+    try:
+        for case in cases:
+            row = {
+                "name": case["name"],
+                "backend": case["backend"],
+                "public_key_bytes": case["public_key_bytes"],
+                "signature_bytes": case["signature_bytes"],
+                "keygen": measure(case["keygen"], args.n, args.repeats),
+                "sign": measure(case["sign"], args.n, args.repeats),
+                "verify": measure(case["verify"], args.n, args.repeats),
+            }
+            rows.append(row)
+    finally:
+        for case in cases:
+            cleanup = case.get("cleanup")
+            if cleanup is not None:
+                cleanup()
 
     baseline = next(row["verify"]["median_us"] for row in rows if row["name"] == "Schnorr BIP-340")
     print("| Scheme | Backend | PK B | Sig B | Keygen µs med [min-max] | Sign µs med [min-max] | Verify µs med [min-max] | Verify / BIP-340 |")
