@@ -44,12 +44,23 @@ class SignatureSizeReferenceTests(unittest.TestCase):
 
 class WitnessLayoutTests(unittest.TestCase):
     def test_mldsa44_witness_size(self):
-        self.assertEqual(bench.witness_serialized_size((2420, 1312, 1, 1)), 3743)
+        self.assertEqual(bench.witness_serialized_size((2420, 1316, 1)), 3745)
 
     def test_hybrid_elements_are_separate(self):
         scheme = bench.SCHEMES["Hybrid Schnorr + ML-DSA-44 P2MR"]
-        self.assertEqual(scheme.witness_items, (64, 2420, 1312, 35, 1))
-        self.assertEqual(scheme.initial_stack_count, 3)
+        self.assertEqual(scheme.witness_items, (2420, 64, 1350, 1))
+        self.assertEqual(scheme.initial_stack_count, 2)
+
+    def test_pq_public_key_is_committed_by_the_leaf_script(self):
+        for name, scheme in bench.SCHEMES.items():
+            if "pq" not in scheme.spend_path and "hybrid" not in scheme.spend_path:
+                continue
+            with self.subTest(scheme=name):
+                key = scheme.pushed_key_len
+                leaf = scheme.witness_items[-2]
+                self.assertGreater(leaf, key)
+                initial = scheme.witness_items[:scheme.initial_stack_count]
+                self.assertNotIn(key, initial)
 
     def test_p2mr_control_block_depths(self):
         self.assertEqual(bench.p2mr_control_block_len(0), 1)

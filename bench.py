@@ -79,6 +79,28 @@ def taproot_script_path_witness(
     )
 
 
+def key_push_len(key_len: int) -> int:
+    """Script bytes needed to push a public key of key_len bytes."""
+    if key_len <= 75:
+        return 1 + key_len
+    if key_len <= 0xFF:
+        return 2 + key_len  # OP_PUSHDATA1
+    return 3 + key_len      # OP_PUSHDATA2
+
+
+def pq_leaf_len(key_len: int) -> int:
+    """<pk> plus an assumed 1-byte PQ CHECKSIG opcode.
+
+    The key must be inside the leaf: P2MR commits to the script tree only,
+    so a key supplied as a witness item would not be bound to the output.
+    """
+    return key_push_len(key_len) + 1
+
+
+# <schnorr_pk> CHECKSIGVERIFY <pq_pk> CHECKPQSIG: both signatures must pass
+HYBRID_LEAF_LEN = key_push_len(32) + 1 + pq_leaf_len(1312)
+
+
 @dataclass(frozen=True)
 class Scheme:
     name: str
@@ -90,6 +112,7 @@ class Scheme:
     initial_stack_count: int
     spend_path: str
     merkle_depth: int = 0
+    pushed_key_len: int = 0  # largest key pushed by the leaf script
 
 
 SCHEMES = {
@@ -124,45 +147,52 @@ SCHEMES = {
     ),
     "FN-DSA-512 / Falcon padded reference": Scheme(
         "FN-DSA-512 / Falcon padded reference",
-        p2mr_script_path_witness((666, 897), 1, 0), 34, "pre-standard reference",
+        p2mr_script_path_witness((666,), pq_leaf_len(897), 0), 34, "pre-standard reference",
         "666-byte fixed padded signature and 897-byte public key; not FIPS 206",
-        2, 2, "pq-script-path",
+        2, 1, "pq-script-path",
+        pushed_key_len=897,
     ),
     "ML-DSA-44 P2MR": Scheme(
         "ML-DSA-44 P2MR",
-        p2mr_script_path_witness((2420, 1312), 1, 0), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte future-opcode placeholder leaf",
-        2, 2, "pq-script-path",
+        p2mr_script_path_witness((2420,), pq_leaf_len(1312), 0), 34, "hypothetical",
+        "FIPS 204 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
+        2, 1, "pq-script-path",
+        pushed_key_len=1312,
     ),
     "ML-DSA-65 P2MR": Scheme(
         "ML-DSA-65 P2MR",
-        p2mr_script_path_witness((3309, 1952), 1, 0), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte future-opcode placeholder leaf",
-        2, 2, "pq-script-path",
+        p2mr_script_path_witness((3309,), pq_leaf_len(1952), 0), 34, "hypothetical",
+        "FIPS 204 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
+        2, 1, "pq-script-path",
+        pushed_key_len=1952,
     ),
     "ML-DSA-87 P2MR": Scheme(
         "ML-DSA-87 P2MR",
-        p2mr_script_path_witness((4627, 2592), 1, 0), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte future-opcode placeholder leaf",
-        2, 2, "pq-script-path",
+        p2mr_script_path_witness((4627,), pq_leaf_len(2592), 0), 34, "hypothetical",
+        "FIPS 204 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
+        2, 1, "pq-script-path",
+        pushed_key_len=2592,
     ),
     "SLH-DSA-SHA2-128s P2MR": Scheme(
         "SLH-DSA-SHA2-128s P2MR",
-        p2mr_script_path_witness((7856, 32), 1, 0), 34, "hypothetical",
-        "FIPS 205 sizes; one-byte future-opcode placeholder leaf",
-        2, 2, "pq-script-path",
+        p2mr_script_path_witness((7856,), pq_leaf_len(32), 0), 34, "hypothetical",
+        "FIPS 205 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
+        2, 1, "pq-script-path",
+        pushed_key_len=32,
     ),
     "SLH-DSA-SHA2-128f P2MR": Scheme(
         "SLH-DSA-SHA2-128f P2MR",
-        p2mr_script_path_witness((17088, 32), 1, 0), 34, "hypothetical",
-        "FIPS 205 sizes; one-byte future-opcode placeholder leaf",
-        2, 2, "pq-script-path",
+        p2mr_script_path_witness((17088,), pq_leaf_len(32), 0), 34, "hypothetical",
+        "FIPS 205 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
+        2, 1, "pq-script-path",
+        pushed_key_len=32,
     ),
     "Hybrid Schnorr + ML-DSA-44 P2MR": Scheme(
         "Hybrid Schnorr + ML-DSA-44 P2MR",
-        p2mr_script_path_witness((64, 2420, 1312), 35, 0), 34, "hypothetical",
-        "Separate Schnorr sig, ML-DSA sig/key and 35-byte illustrative leaf; not an opcode design",
-        2, 3, "hybrid-script-path",
+        p2mr_script_path_witness((2420, 64), HYBRID_LEAF_LEN, 0), 34, "hypothetical",
+        "Both keys committed in the leaf; both signatures required; not an opcode design",
+        2, 2, "hybrid-script-path",
+        pushed_key_len=1312,
     ),
 }
 
@@ -232,7 +262,9 @@ def results(inputs: int = 1, outputs: int = 2):
             "spend_path": scheme.spend_path,
             "merkle_depth": scheme.merkle_depth,
             "max_initial_stack_item": max(initial_stack, default=0),
-            "within_520_byte_element_limit": all(n <= 520 for n in initial_stack),
+            "within_520_byte_element_limit": all(
+                n <= 520 for n in (*initial_stack, scheme.pushed_key_len)
+            ),
         }
 
 

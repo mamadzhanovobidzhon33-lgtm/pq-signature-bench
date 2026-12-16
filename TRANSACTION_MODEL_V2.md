@@ -76,15 +76,14 @@ The P2MR draft version is important. Version 0.12.0 made depth-zero trees anyone
 
 ### Hybrid Schnorr + ML-DSA-44
 
-The model keeps these witness elements separate:
+Witness items:
 
-- 64-byte Schnorr signature;
 - 2,420-byte ML-DSA-44 signature;
-- 1,312-byte ML-DSA-44 public key;
-- 35-byte illustrative leaf script;
+- 64-byte Schnorr signature;
+- 1,350-byte leaf script `<schnorr_pk> CHECKSIGVERIFY <pq_pk> CHECKPQSIG`;
 - P2MR control block.
 
-The 35-byte leaf is not a specified script or opcode design. The row is an accounting illustration only. It does not define how signatures are combined, what message each signature commits to, how failures are handled, or how the public key is consumed.
+Both keys are inside the leaf, so the output commits to them and both signatures are required. PQ-only rows use `<pq_pk> CHECKPQSIG` for the same reason. `CHECKPQSIG` is a hypothetical 1-byte opcode: this is an accounting illustration, not a script design.
 
 ## Signature and public-key sizes
 

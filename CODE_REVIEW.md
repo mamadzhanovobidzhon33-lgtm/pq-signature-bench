@@ -10,18 +10,20 @@ This document distinguishes confirmed code defects from modeling limitations. Th
 
 | ID | Finding | Impact | Status |
 |---|---|---|---|
-| C-01 | Original `speed.py` compared OpenSSL ECDSA with ML-DSA and called it an ECDSA baseline. It did not benchmark BIP-340 and hashed the 32-byte input again through `ECDSA(SHA256())`. | Invalid conclusion about Bitcoin signature-verification speed. | Fixed in this branch: BIP-340 through coincurve/libsecp256k1 is the baseline. |
+| C-01 | Original `speed.py` printed verification ratios against OpenSSL ECDSA and did not benchmark BIP-340. The README warned against drawing a Bitcoin speed conclusion, but the ratio column invited one. | Misleading comparison. | Fixed in this branch: BIP-340 through coincurve/libsecp256k1 is the baseline. |
 | C-02 | The first v2 serializer emitted a zero P2MR control byte. P2MR requires the low bit of the control byte to be 1. | The fixture had the right byte length but an invalid control-byte encoding. Bitcoin Core's decoder does not validate this semantic rule. | Fixed: the modeled P2MR control byte is `0xc1` (leaf version `0xc0`, parity bit 1); Merkle siblings remain dummy bytes. |
+
+| C-03 | Earlier v2 PQ rows used a 1-byte leaf and passed the public key as a witness item, so the P2MR output did not commit to the key. | Anyone could supply their own key and signature. As a design this allows theft. | Fixed: the key is pushed inside the leaf script (cost: +2 WU for ML-DSA-44). |
 
 ### High
 
 | ID | Finding | Impact | Status |
 |---|---|---|---|
 | H-01 | ML-DSA signatures (2,420–4,627 B), ML-DSA public keys (1,312–2,592 B), and SLH-DSA signatures (7,856–17,088 B) exceed the ordinary 520-byte tapscript stack-element limit. | The rows cannot execute under today's ordinary tapscript rules. A soft-fork design must explicitly define how large initial-stack elements are admitted, e.g. through a carefully specified OP_SUCCESSx upgrade path, and must define resource/DoS accounting. | The model now flags scenarios that exceed 520 B; it does not pretend to implement the required soft fork. |
-| H-02 | The 35-byte hybrid leaf is only a byte-count placeholder. It does not specify opcode semantics, signature-message construction, key handling, validation order, or failure behavior. | Hybrid size is illustrative, not an implementable design. | Labelled as illustrative in the model. |
+| H-02 | The hybrid leaf is illustrative. It commits both keys and requires both signatures, but does not specify opcode encoding or signature-message construction. | Hybrid size is illustrative, not an implementable design. | Labelled as illustrative in the model. |
 | H-03 | A Bitcoin Core `decoderawtransaction` cross-check only proves that a parser decodes the bytes and agrees on size metadata. | It does not validate UTXO availability, script execution, control-block commitment, signatures, relay policy, or consensus. | Mainnet fixtures additionally check the prevout scriptPubKey template; this is not spend validation. |
 | H-04 | A single transaction template is repeated for every input and output. | Mixed-input transactions, varying scripts, annexes, change outputs, and heterogeneous spends are not represented. | Still a deliberate simplifying assumption; next model iteration should support per-input/per-output objects. |
-| H-05 | Original `main/bench.py` labelled PQ rows as P2MR but only serialized signature/key items; it omitted the leaf script and P2MR control block entirely. | The original P2MR witness was undercounted and did not represent a P2MR script-path spend. The hybrid row also put the 32-byte Schnorr key in the witness instead of accounting for it in the leaf script. | Replaced with explicit script/control-block items and separate Taproot/P2MR path layouts. |
+| H-05 | Original `main/bench.py` serialized PQ rows as signature and key items only, without a leaf script or control block. It stated it was not BIP-360. | It undercounted a script-path spend by a few witness bytes and did not say how the key is committed or how hybrid signatures combine. | Replaced with explicit leaf script and control block items. |
 
 ### Medium
 
@@ -64,13 +66,13 @@ The table below is generated from the current model. `tx/block` assumes a 4,000,
 | Schnorr Taproot script path, depth 0 | 685 | 172 | 5,839 | 9.732 |
 | Schnorr P2MR script path, depth 0 | 653 | 164 | 6,125 | 10.208 |
 | Schnorr P2MR script path, depth 1 | 685 | 172 | 5,839 | 9.732 |
-| FN-DSA-512 / Falcon padded reference | 2,124 | 531 | 1,883 | 3.138 |
-| ML-DSA-44 P2MR | 4,293 | 1,074 | 931 | 1.552 |
-| ML-DSA-65 P2MR | 5,822 | 1,456 | 687 | 1.145 |
-| ML-DSA-87 P2MR | 7,780 | 1,945 | 514 | 0.857 |
+| FN-DSA-512 / Falcon padded reference | 2,126 | 532 | 1,881 | 3.135 |
+| ML-DSA-44 P2MR | 4,295 | 1,074 | 931 | 1.552 |
+| ML-DSA-65 P2MR | 5,824 | 1,456 | 686 | 1.143 |
+| ML-DSA-87 P2MR | 7,782 | 1,946 | 514 | 0.857 |
 | SLH-DSA-SHA2-128s P2MR | 8,447 | 2,112 | 473 | 0.788 |
 | SLH-DSA-SHA2-128f P2MR | 17,679 | 4,420 | 226 | 0.377 |
-| Hybrid Schnorr + ML-DSA-44 P2MR | 4,392 | 1,098 | 910 | 1.517 |
+| Hybrid Schnorr + ML-DSA-44 P2MR |  |
 
 The ML-DSA/Falcon/SLH-DSA rows are hypothetical witness layouts. Their displayed capacity does not imply they can be executed under current tapscript rules.
 
@@ -103,7 +105,7 @@ The [BIP-360 version](https://bips.dev/360/) matters. Version 0.12.0 made depth-
 
 ### Hybrid
 
-The current hybrid row serializes separate items for a 64-byte Schnorr signature, 2,420-byte ML-DSA-44 signature, 1,312-byte ML-DSA-44 public key, a 35-byte illustrative leaf script, and a P2MR control block. This is only an accounting scenario. It does not establish a valid hybrid script.
+The hybrid row serializes an ML-DSA-44 signature (2,420 B), a BIP-340 signature (64 B), a 1,350-byte leaf script `<schnorr_pk> CHECKSIGVERIFY <pq_pk> CHECKPQSIG`, and a P2MR control block. The PQ opcode is hypothetical; this is an accounting scenario, not a valid script.
 
 ## Standards size audit
 

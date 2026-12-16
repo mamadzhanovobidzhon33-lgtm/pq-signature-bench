@@ -42,7 +42,8 @@ Optional SLH-DSA and Falcon support through liboqs:
 - P2MR control block length is `1 + 32*m`; its low control-byte bit must be 1. The synthetic fixture uses `0xc1`.
 - P2MR depth-zero behavior depends on the BIP-360 draft version: version 0.13.0 restores leaf-script execution. P2MR is not activated Bitcoin consensus.
 - ML-DSA/SLH-DSA elements exceed the ordinary 520-byte tapscript stack-element limit. PQ spends require explicitly specified soft-fork rules; the model only flags this incompatibility.
-- The 35-byte hybrid leaf and 1-byte PQ leaf are placeholders, not approved scripts or opcodes.
+- Public keys sit inside the leaf script, so the output commits to them. The 1-byte PQ opcode is hypothetical.
+- SHRINCS and other compact hash-based signatures are not modeled, so SLH-DSA here is not an estimate for hash-based signatures in general.
 - Each input repeats one template and each output repeats one template. Mixed input types, annexes, script execution, signature verification, and CPU/DoS costs are not modeled.
 - tx/block and tx/s are size-only arithmetic upper bounds, not network throughput forecasts.
 
