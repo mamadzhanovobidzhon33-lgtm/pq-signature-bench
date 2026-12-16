@@ -184,10 +184,17 @@ class MainnetWitnessClassificationTests(unittest.TestCase):
         with self.assertRaises(AssertionError):
             mainnet_transaction_crosscheck.classify_witness(decoded, "P2WPKH")
 
-    def test_rejects_taproot_explicit_default_sighash_byte(self):
+    def test_accepts_valid_taproot_explicit_sighash_byte(self):
         decoded = {"vin": [{
             "scriptSig": {"hex": ""},
-            "txinwitness": ["33" * 64 + "00"],
+            "txinwitness": ["33" * 64 + "01"],
+        }]}
+        mainnet_transaction_crosscheck.classify_witness(decoded, "Taproot key-path")
+
+    def test_rejects_invalid_taproot_explicit_sighash_byte(self):
+        decoded = {"vin": [{
+            "scriptSig": {"hex": ""},
+            "txinwitness": ["33" * 64 + "04"],
         }]}
         with self.assertRaises(AssertionError):
             mainnet_transaction_crosscheck.classify_witness(decoded, "Taproot key-path")
