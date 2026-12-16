@@ -221,7 +221,7 @@ def main() -> None:
             f"{row['signature_bytes']} | {fmt('keygen')} | {fmt('sign')} | "
             f"{fmt('verify')} | {row['verify']['median_us'] / baseline:.2f}x |"
         )
-    print("\\nMedian/min/max are across batch averages, not per-operation latency percentiles.")
+    print("\nMedian/min/max are across batch averages, not per-operation latency percentiles.")
     if skipped:
         print("\nSkipped optional liboqs algorithms:")
         for reason in skipped:
