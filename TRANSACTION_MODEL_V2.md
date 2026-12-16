@@ -122,9 +122,9 @@ The displayed tx/s divides that number by 600 seconds. It assumes a block filled
 
 Unit tests cover CompactSize boundaries, serialization, witness accounting, P2MR control-block shape and low bit, BIP141 weight/vsize, spend-path comparisons, and the 520-byte stack-element warning.
 
-A CI workflow downloads checksum-verified Bitcoin Core 32.1 and runs synthetic fixtures through `decoderawtransaction`. It also fetches pinned, confirmed P2WPKH and Taproot key-path mainnet transactions from mempool.space, decodes their raw bytes with Bitcoin Core, and compares txid/size/weight/vsize metadata and witness shape.
+A CI workflow downloads checksum-verified Bitcoin Core 32.1 and runs synthetic fixtures through `decoderawtransaction`. It also fetches pinned, confirmed P2WPKH and Taproot key-path mainnet transactions from mempool.space, decodes their raw bytes with Bitcoin Core, checks the spent prevout's scriptPubKey template, and compares txid/size/weight/vsize metadata and witness shape.
 
-These checks validate parsing and byte-size accounting only. They do not execute the fetched mainnet transactions against their real previous outputs, and they do not validate synthetic PQ/P2MR spends. The mainnet sample check depends on the public mempool.space API.
+These checks validate parsing and byte-size accounting only. They do not execute the fetched mainnet transactions against their real previous outputs or validate their signatures; they only check that the referenced prevout scriptPubKeys have the expected P2WPKH/P2TR template. They do not validate synthetic PQ/P2MR spends. The mainnet sample check depends on the public mempool.space API.
 
 ## Speed benchmark
 
