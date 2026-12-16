@@ -39,17 +39,47 @@ def classify_witness(decoded: dict, expected: str) -> None:
         lengths = [len(item) // 2 for item in witness]
 
         if expected == "P2WPKH":
-            if len(lengths) != 2 or lengths[1] != 33 or not 70 <= lengths[0] <= 73:
+            if (
+                len(lengths) != 2
+                or lengths[1] != 33
+                or witness[1][:2] not in ("02", "03")
+                or not 70 <= lengths[0] <= 73
+            ):
                 raise AssertionError(
-                    f"P2WPKH: input {index} has unexpected witness lengths {lengths}"
+                    f"P2WPKH: input {index} has unexpected witness lengths/content {lengths}"
                 )
         elif expected == "Taproot key-path":
             if len(lengths) != 1 or lengths[0] not in (64, 65):
                 raise AssertionError(
                     f"Taproot key-path: input {index} has unexpected witness lengths {lengths}"
                 )
+            if lengths[0] == 65 and witness[0][-2:] == "00":
+                raise AssertionError(
+                    f"Taproot key-path: input {index} has explicit default sighash byte"
+                )
         else:
             raise ValueError(f"Unknown expected transaction type: {expected}")
+
+
+def classify_prevouts(details: dict, expected: str) -> None:
+    """Check that the spent outputs match the expected native witness program."""
+    inputs = details.get("vin", [])
+    if not inputs:
+        raise AssertionError(f"{expected}: API response has no inputs")
+
+    for index, txin in enumerate(inputs):
+        prevout = txin.get("prevout") or {}
+        script = prevout.get("scriptpubkey", "").lower()
+        if expected == "P2WPKH":
+            valid = len(script) == 44 and script.startswith("0014")
+        elif expected == "Taproot key-path":
+            valid = len(script) == 68 and script.startswith("5120")
+        else:
+            raise ValueError(f"Unknown expected transaction type: {expected}")
+        if not valid:
+            raise AssertionError(
+                f"{expected}: input {index} spends unexpected prevout scriptPubKey {script!r}"
+            )
 
 
 def main() -> None:
@@ -112,6 +142,9 @@ def main() -> None:
                     )
 
             classify_witness(decoded, expected_type)
+            if len(details.get("vin", [])) != len(decoded["vin"]):
+                raise AssertionError(f"{expected_type}: API/Core input count mismatch")
+            classify_prevouts(details, expected_type)
             checked += 1
             print(
                 f"PASS mainnet {expected_type}: txid={txid} "
