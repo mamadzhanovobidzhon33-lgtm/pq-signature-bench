@@ -105,7 +105,7 @@ For the illustrative depth-zero witness above:
 
 Total serialized witness: 3,743 bytes.
 
-This is a serialization estimate only. It excludes any optional annex and assumes the one-byte script and 33-byte control block described above. Under current SegWit witness accounting, those bytes are witness weight, but a future PQ consensus design must explicitly decide its accounting and resource rules.
+This is a serialization estimate only. It excludes any optional annex and assumes the one-byte script and one-byte depth-zero control block described above. Under current SegWit witness accounting, those bytes are witness weight, but a future PQ consensus design must explicitly decide its accounting and resource rules.
 
 The current abstract ML-DSA-44 row models only signature + public key. The depth-zero P2MR template adds 4 witness bytes (one-byte script plus its prefix, and one-byte control block plus its prefix); the item-count prefix remains one byte. This is not yet a replacement for the existing abstract row.
 
