@@ -35,6 +35,7 @@ class Scheme:
     script_pubkey_len: int
     status: str
     note: str
+    witness_version: int = 1
 
 
 SCHEMES = {
@@ -43,20 +44,20 @@ SCHEMES = {
     "Schnorr Taproot key path": Scheme("Schnorr Taproot key path", (64,), 34, "deployed",
         "64-byte default Schnorr signature; public key committed in output"),
     "Schnorr P2MR depth-zero": Scheme("Schnorr P2MR depth-zero", (64, 34, 1), 34, "draft reference",
-        "BIP-360 v0.13.0-style script path; 34-byte leaf and 1-byte control block"),
+        "BIP-360 v0.13.0-style script path; 34-byte leaf and 1-byte control block"), 2,
     "ML-DSA-44 P2MR depth-zero": Scheme("ML-DSA-44 P2MR depth-zero", (2420, 1312, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"),
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
     "ML-DSA-65 P2MR depth-zero": Scheme("ML-DSA-65 P2MR depth-zero", (3309, 1952, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"),
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
     "ML-DSA-87 P2MR depth-zero": Scheme("ML-DSA-87 P2MR depth-zero", (4627, 2592, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"),
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
     "SLH-DSA-128s P2MR depth-zero": Scheme("SLH-DSA-128s P2MR depth-zero", (7856, 32, 1, 1), 34, "hypothetical",
-        "FIPS 205 sizes; public key and signature in separate witness elements"),
+        "FIPS 205 sizes; public key and signature in separate witness elements"), 2,
     "SLH-DSA-128f P2MR depth-zero": Scheme("SLH-DSA-128f P2MR depth-zero", (17088, 32, 1, 1), 34, "hypothetical",
-        "FIPS 205 sizes; public key and signature in separate witness elements"),
+        "FIPS 205 sizes; public key and signature in separate witness elements"), 2,
     "Hybrid Schnorr + ML-DSA-44 P2MR": Scheme(
         "Hybrid Schnorr + ML-DSA-44 P2MR", (64, 2420, 1312, 35, 1), 34, "hypothetical",
-        "Separate signatures and ML-DSA key; 35-byte placeholder leaf"),
+        "Separate signatures and ML-DSA key; 35-byte placeholder leaf"), 2,
 }
 
 
@@ -67,21 +68,21 @@ def witness_serialized_size(items: tuple[int, ...] | list[int]) -> int:
     return compact_size_len(len(items)) + sum(compact_size_len(n) + n for n in items)
 
 
-def transaction_sizes(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2):
+def transaction_sizes(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2, witness_version: int = 1):
     """Return a byte-serialized synthetic transaction and its exact size metrics."""
-    return serialize_transaction(witness_items, script_pubkey_len, inputs, outputs)
+    return serialize_transaction(witness_items, script_pubkey_len, inputs, outputs, witness_version)
 
 
-def transaction_weight(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2) -> int:
+def transaction_weight(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2, witness_version: int = 1) -> int:
     """Return BIP141 weight derived from serialized transaction byte lengths."""
-    return transaction_sizes(witness_items, script_pubkey_len, inputs, outputs).weight
+    return transaction_sizes(witness_items, script_pubkey_len, inputs, outputs, witness_version).weight
 
 
 def results(inputs: int = 1, outputs: int = 2):
     baseline_scheme = SCHEMES["Schnorr Taproot key path"]
     baseline = transaction_weight(baseline_scheme.witness_items, baseline_scheme.script_pubkey_len, inputs, outputs)
     for scheme in SCHEMES.values():
-        serialized = transaction_sizes(scheme.witness_items, scheme.script_pubkey_len, inputs, outputs)
+        serialized = transaction_sizes(scheme.witness_items, scheme.script_pubkey_len, inputs, outputs, scheme.witness_version)
         weight = serialized.weight
         capacity = BLOCK_WEIGHT // weight
         yield {
