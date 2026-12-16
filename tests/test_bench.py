@@ -1,4 +1,10 @@
+import sys
 import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "scripts"))
+
+import mainnet_transaction_crosscheck
 import bench
 from tx_serialize import compact_size, serialize_transaction
 
@@ -28,17 +34,16 @@ class WitnessSerializationModelTests(unittest.TestCase):
             bench.witness_serialized_size((64, -1))
 
 
-
 class RawTransactionSerializationTests(unittest.TestCase):
     def test_compact_size_encodes_real_bytes(self):
-        self.assertEqual(compact_size(252), b"\xfc")
-        self.assertEqual(compact_size(253), b"\xfd\xfd\x00")
-        self.assertEqual(compact_size(65536), b"\xfe\x00\x00\x01\x00")
+        self.assertEqual(compact_size(252), b"\\xfc")
+        self.assertEqual(compact_size(253), b"\\xfd\\xfd\\x00")
+        self.assertEqual(compact_size(65536), b"\\xfe\\x00\\x00\\x01\\x00")
 
     def test_segwit_marker_flag_and_witness_are_in_total_serialization(self):
         tx = serialize_transaction((64,), 34, inputs=1, outputs=2)
-        self.assertEqual(tx.total[4:6], b"\x00\x01")
-        self.assertNotEqual(tx.stripped[4:6], b"\x00\x01")
+        self.assertEqual(tx.total[4:6], b"\\x00\\x01")
+        self.assertNotEqual(tx.stripped[4:6], b"\\x00\\x01")
         self.assertGreater(len(tx.total), len(tx.stripped))
         self.assertEqual(tx.weight, 3 * len(tx.stripped) + len(tx.total))
         self.assertEqual(tx.vsize, (tx.weight + 3) // 4)
@@ -46,7 +51,10 @@ class RawTransactionSerializationTests(unittest.TestCase):
     def test_serialized_lengths_match_reported_model_metrics(self):
         for row in bench.results(1, 2):
             scheme = bench.SCHEMES[row["name"]]
-            tx = serialize_transaction(scheme.witness_items, scheme.script_pubkey_len)
+            tx = serialize_transaction(
+                scheme.witness_items, scheme.script_pubkey_len,
+                witness_version=scheme.witness_version,
+            )
             with self.subTest(scheme=row["name"]):
                 self.assertEqual(row["base_bytes"], len(tx.stripped))
                 self.assertEqual(row["total_bytes"], len(tx.total))
@@ -63,16 +71,40 @@ class RawTransactionSerializationTests(unittest.TestCase):
         taproot = serialize_transaction((64,), 34, witness_version=1)
         p2mr = serialize_transaction((64, 34, 1), 34, witness_version=2)
         p2wpkh = serialize_transaction((72, 33), 22, witness_version=0)
-        # One input and two outputs: first script starts at byte offset 56.
-        self.assertEqual(taproot.stripped[56:58], b"\x51\x20")
-        self.assertEqual(p2mr.stripped[56:58], b"\x52\x20")
-        self.assertEqual(p2wpkh.stripped[56:58], b"\x00\x14")
+        self.assertEqual(taproot.stripped[56:58], b"\\x51\\x20")
+        self.assertEqual(p2mr.stripped[56:58], b"\\x52\\x20")
+        self.assertEqual(p2wpkh.stripped[56:58], b"\\x00\\x14")
 
     def test_invalid_transaction_dimensions_rejected(self):
         with self.assertRaises(ValueError):
             serialize_transaction((64,), 34, inputs=0, outputs=2)
         with self.assertRaises(ValueError):
             serialize_transaction((64,), 34, inputs=1, outputs=0)
+
+
+class MainnetWitnessClassificationTests(unittest.TestCase):
+    def test_classifies_native_p2wpkh_spend(self):
+        decoded = {"vin": [{
+            "scriptSig": {"hex": ""},
+            "txinwitness": ["11" * 71, "02" + "22" * 32],
+        }]}
+        mainnet_transaction_crosscheck.classify_witness(decoded, "P2WPKH")
+
+    def test_classifies_taproot_key_path_spend(self):
+        decoded = {"vin": [{
+            "scriptSig": {"hex": ""},
+            "txinwitness": ["33" * 64],
+        }]}
+        mainnet_transaction_crosscheck.classify_witness(decoded, "Taproot key-path")
+
+    def test_rejects_mismatched_witness_type(self):
+        decoded = {"vin": [{
+            "scriptSig": {"hex": ""},
+            "txinwitness": ["33" * 64],
+        }]}
+        with self.assertRaises(AssertionError):
+            mainnet_transaction_crosscheck.classify_witness(decoded, "P2WPKH")
+
 
 class TransactionModelTests(unittest.TestCase):
     def test_taproot_key_path_reference(self):
@@ -84,7 +116,10 @@ class TransactionModelTests(unittest.TestCase):
         key = bench.SCHEMES["Schnorr Taproot key path"]
         p2mr = bench.SCHEMES["Schnorr P2MR depth-zero"]
         a = bench.transaction_weight(key.witness_items, key.script_pubkey_len)
-        b = bench.transaction_weight(p2mr.witness_items, p2mr.script_pubkey_len)
+        b = bench.transaction_weight(
+            p2mr.witness_items, p2mr.script_pubkey_len,
+            witness_version=p2mr.witness_version,
+        )
         self.assertEqual(b - a, 37)
 
     def test_more_inputs_or_outputs_increase_weight(self):
