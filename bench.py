@@ -9,6 +9,8 @@ import argparse
 import math
 from dataclasses import dataclass
 
+from tx_serialize import serialize_transaction
+
 BLOCK_WEIGHT = 4_000_000
 BLOCK_SECONDS = 600
 
@@ -65,30 +67,26 @@ def witness_serialized_size(items: tuple[int, ...] | list[int]) -> int:
     return compact_size_len(len(items)) + sum(compact_size_len(n) + n for n in items)
 
 
+def transaction_sizes(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2):
+    """Return a byte-serialized synthetic transaction and its exact size metrics."""
+    return serialize_transaction(witness_items, script_pubkey_len, inputs, outputs)
+
+
 def transaction_weight(witness_items, script_pubkey_len: int, inputs: int = 1, outputs: int = 2) -> int:
-    """Estimate weight for repeated input templates and identical outputs."""
-    if inputs < 1 or outputs < 1:
-        raise ValueError("inputs and outputs must be at least 1")
-    if script_pubkey_len < 0:
-        raise ValueError("scriptPubKey length cannot be negative")
-    base_size = (
-        4 + compact_size_len(inputs) + inputs * 41
-        + compact_size_len(outputs)
-        + outputs * (8 + compact_size_len(script_pubkey_len) + script_pubkey_len)
-        + 4
-    )
-    witness_size = 2 + inputs * witness_serialized_size(witness_items)
-    return base_size * 4 + witness_size
+    """Return BIP141 weight derived from serialized transaction byte lengths."""
+    return transaction_sizes(witness_items, script_pubkey_len, inputs, outputs).weight
 
 
 def results(inputs: int = 1, outputs: int = 2):
     baseline_scheme = SCHEMES["Schnorr Taproot key path"]
     baseline = transaction_weight(baseline_scheme.witness_items, baseline_scheme.script_pubkey_len, inputs, outputs)
     for scheme in SCHEMES.values():
-        weight = transaction_weight(scheme.witness_items, scheme.script_pubkey_len, inputs, outputs)
+        serialized = transaction_sizes(scheme.witness_items, scheme.script_pubkey_len, inputs, outputs)
+        weight = serialized.weight
         capacity = BLOCK_WEIGHT // weight
         yield {
-            "name": scheme.name, "weight": weight, "vsize": math.ceil(weight / 4),
+            "name": scheme.name, "base_bytes": len(serialized.stripped),
+            "total_bytes": len(serialized.total), "weight": weight, "vsize": serialized.vsize,
             "ratio": weight / baseline, "per_block": capacity,
             "tps": capacity / BLOCK_SECONDS, "status": scheme.status, "note": scheme.note,
         }
