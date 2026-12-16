@@ -38,12 +38,19 @@ jobs:
           bitcoin-cli -regtest -rpcwait \
             -datadir="$RUNNER_TEMP/bitcoin-regtest" \
             -rpcuser=pqbench -rpcpassword=pqbench-ci-only getblockchaininfo >/dev/null
-      - name: Compare serializer with Bitcoin Core decoderawtransaction
+      - name: Compare synthetic serializer with Bitcoin Core
         env:
           BITCOIN_CLI: bitcoin-cli
+          BITCOIN_DATADIR: ${{ runner.temp }}/bitcoin-regtest
           BITCOIN_RPC_USER: pqbench
           BITCOIN_RPC_PASSWORD: pqbench-ci-only
         run: python scripts/bitcoin_core_crosscheck.py
+      - name: Compare confirmed mainnet transactions with Bitcoin Core
+        env:
+          BITCOIN_CLI: bitcoin-cli
+          BITCOIN_DATADIR: ${{ runner.temp }}/bitcoin-regtest
+          MEMPOOL_API_BASE: https://mempool.space/api
+        run: python scripts/mainnet_transaction_crosscheck.py
       - name: Stop regtest node
         if: always()
         run: |
