@@ -110,9 +110,9 @@ def make_cryptography_mldsa_cases():
         secret = key_class.generate()
         public = secret.public_key()
         signature = secret.sign(MESSAGE)
-        def verify():
+        def verify(pk=public, sig=signature):
             try:
-                public.verify(signature, MESSAGE)
+                pk.verify(sig, MESSAGE)
             except InvalidSignature:
                 return False
             return True
@@ -123,18 +123,18 @@ def make_cryptography_mldsa_cases():
             serialization.Encoding.Raw, serialization.PublicFormat.Raw
         )
 
-        def make_case(label, cls, sk, pk, sig, pk_bytes):
+        def make_case(label, cls, sk, pk, sig, pk_bytes, verify_fn):
             return {
                 "name": label,
                 "backend": f"cryptography {package_version('cryptography')}",
                 "keygen": cls.generate,
                 "sign": lambda: sk.sign(MESSAGE),
-                "verify": verify,
+                "verify": verify_fn,
                 "public_key_bytes": pk_bytes,
                 "signature_bytes": len(sig),
             }
 
-        cases.append(make_case(name, key_class, secret, public, signature, len(public_bytes)))
+        cases.append(make_case(name, key_class, secret, public, signature, len(public_bytes), verify))
     return cases
 
 
@@ -160,25 +160,25 @@ def make_liboqs_cases():
         public_bytes = signer.generate_keypair()
         signature = signer.sign(MESSAGE)
         verifier = oqs.Signature(mechanism)
-        def verify():
-            return verifier.verify(MESSAGE, signature, public_bytes)
+        def verify(verify_context=verifier, sig=signature, pk=public_bytes):
+            return verify_context.verify(MESSAGE, sig, pk)
 
         if not verify():
             raise RuntimeError(f"{mechanism} self-test failed")
 
-        def make_case(algorithm, display, sign_context, verify_context, pk, sig):
+        def make_case(algorithm, display, sign_context, verify_context, pk, sig, verify_fn):
             return {
                 "name": display,
                 "backend": f"liboqs {package_version('liboqs-python')} ({algorithm})",
                 "keygen": lambda: _oqs_keygen(oqs, algorithm),
                 "sign": lambda: sign_context.sign(MESSAGE),
-                "verify": verify,
+                "verify": verify_fn,
                 "public_key_bytes": len(pk),
                 "signature_bytes": len(sig),
                 "cleanup": lambda: (sign_context.free(), verify_context.free()),
             }
 
-        cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature))
+        cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature, verify))
     return cases, skipped
 
 
