@@ -1,116 +1,143 @@
-# Transaction model v2: byte serialization, assumptions, and limitations
+# Transaction model v2: serialization, spend paths, and limitations
 
-## Purpose
+## Scope
 
-The model builds deterministic synthetic transaction byte strings rather than
-deriving transaction weight only from a hand-written size formula.
-`tx_serialize.py` serializes version, input count and inputs, output count and
-outputs, SegWit marker/flag, per-input witness stacks, and locktime.
+This repository is a first-order transaction byte-size model. It is not Bitcoin Core, a BIP, a consensus implementation, a wallet, or a full-node throughput benchmark.
 
-This is a byte-level serializer for controlled fixtures. It is not Bitcoin Core,
-a BIP, a consensus implementation, or an external cross-check against a Bitcoin
-node. Dummy prevouts and output values are used to make lengths reproducible.
+The serializer constructs deterministic synthetic transaction bytes with dummy prevouts and outputs. It does not validate UTXOs, script semantics, signatures, control-block Merkle proofs, relay policy, or consensus.
 
-## What is serialized
+## Exact size accounting
 
-- Each input: 32-byte dummy prevout txid, 4-byte output index, empty scriptSig,
-  and 4-byte sequence.
-- Each output: 8-byte value, CompactSize script length, and script bytes.
-- SegWit marker and flag: included in total serialization, excluded from stripped.
-- Each input's witness stack: item count, then each item length and payload.
-- Version and locktime.
+Let:
 
-The scriptPubKey fixture is P2WPKH (witness v0, OP_0 PUSH20) for 22-byte
-scripts, Taproot (witness v1, OP_1 PUSH32) for the Taproot 34-byte case, and
-P2MR (witness v2, OP_2 PUSH32) for P2MR 34-byte cases. The 32-byte programs are
-zero-filled; the model does not validate output scripts or spendability.
+- `B` = serialized transaction size with witness stripped;
+- `T` = total serialized size including witness;
+- `W = T - B` = witness bytes, including SegWit marker/flag.
 
-Weight is computed from actual serialized byte lengths using BIP141's formula:
+BIP141 weight:
 
-`weight = 3 * stripped_size + total_size`
+`weight = 3 * B + T = 4 * B + W`
 
-Virtual size is `ceil(weight / 4)`.
+Virtual size:
 
-## Scenarios and assumptions
+`vsize = ceil(weight / 4) = (weight + 3) // 4`
 
-| Scenario | Witness item lengths (bytes) | Output script length |
+Thus base bytes cost 4 WU and witness bytes cost 1 WU. The SegWit marker/flag is included in total serialization. Every CompactSize prefix is counted.
+
+The byte serializer includes:
+
+- version, input count, dummy outpoints, empty scriptSigs, sequences;
+- output count, values, scriptPubKeys and CompactSize script lengths;
+- SegWit marker/flag;
+- per-input witness item count, each item length and payload;
+- locktime.
+
+Each input repeats the same witness template and each output repeats the same scriptPubKey template. Mixed input types, mixed outputs, annexes, and arbitrary transaction structure are not yet modeled.
+
+## Output templates
+
+| Type | ScriptPubKey | Bytes |
 |---|---|---:|
-| ECDSA P2WPKH | 72, 33 | 22 |
-| Taproot key path | 64 | 34 |
-| Schnorr P2MR depth zero | 64, 34, 1 | 34 |
-| ML-DSA-44 P2MR sketch | 2420, 1312, 1, 1 | 34 |
-| Hybrid P2MR sketch | 64, 2420, 1312, 35, 1 | 34 |
+| Native P2WPKH | `OP_0 PUSH20 <hash160>` | 22 |
+| Taproot P2TR | `OP_1 PUSH32 <output key>` | 34 |
+| P2MR draft | `OP_2 PUSH32 <script-tree Merkle root>` | 34 |
 
-The model repeats one input template and one output script template. All inputs
-use the same witness lengths. It omits annexes, arbitrary scripts, coinbase,
-block headers, mixed transactions, mempool effects, and hardware diversity.
+P2MR uses SegWit version 2 and commits to a 32-byte script-tree Merkle root. It has no Taproot internal key and no key-path spend.
 
-The depth-zero Schnorr P2MR scenario is a size reference for the BIP-360 draft,
-not a claim that P2MR is deployed consensus.
+## Spend-path layouts
 
-The ML-DSA P2MR rows are hypothetical future-consensus designs. Their one-byte
-leaf script is a placeholder for a future signature-validation mechanism.
-The hybrid row uses a 35-byte placeholder leaf: a 34-byte Schnorr checksig
-construction plus one placeholder byte for PQ validation. Today's tapscript
-rules do not execute ML-DSA verification. These script lengths are explicit
-modeling assumptions, not finalized encodings.
+### Taproot key path
 
-## ML-DSA-44 witness arithmetic
+Witness items: `[64-byte Schnorr signature]`.
 
-The modeled stack is [signature, public key, leaf script, control block]:
+Serialized witness: `1 + (1 + 64) = 66` bytes.
 
-- signature: 2420 bytes + 3-byte CompactSize prefix
-- public key: 1312 bytes + 3-byte CompactSize prefix
-- leaf script: 1 byte + 1-byte prefix
-- control block: 1 byte + 1-byte prefix
-- item count: 1 byte
+### Taproot script path
 
-Total: **3743 witness bytes** at depth zero. Each additional Merkle level adds
-32 bytes to the control block.
+Witness: initial stack, leaf script, control block.
+
+Control block length: `33 + 32*m` bytes: control byte, 32-byte internal key, and `m` 32-byte Merkle siblings.
+
+The model includes a depth-zero Schnorr script-path reference with a 34-byte x-only CHECKSIG leaf and a 33-byte control block.
+
+### P2MR script path
+
+Witness: initial stack, leaf script, control block.
+
+Control block length: `1 + 32*m` bytes: control byte plus `m` Merkle siblings. The 32-byte Taproot internal key is omitted. The control byte's low bit must be 1; the synthetic serializer emits `0xc1` (leaf version `0xc0`, parity bit 1). Merkle sibling bytes are placeholders, not a proof.
+
+- depth 0: control block 1 byte;
+- depth 1: control block 33 bytes;
+- depth 7: control block 225 bytes, 1-byte CompactSize length prefix;
+- depth 8: control block 257 bytes, 3-byte CompactSize length prefix;
+- maximum draft depth: 128.
+
+The P2MR draft version is important. Version 0.12.0 made depth-zero trees anyone-can-spend; version 0.13.0 (2026-12-04) restores execution of depth-zero leaf scripts. The depth-zero Schnorr scenario is intended to represent the 0.13.0 draft behavior. P2MR remains a draft and is not deployed Bitcoin consensus.
+
+### Hybrid Schnorr + ML-DSA-44
+
+The model keeps these witness elements separate:
+
+- 64-byte Schnorr signature;
+- 2,420-byte ML-DSA-44 signature;
+- 1,312-byte ML-DSA-44 public key;
+- 35-byte illustrative leaf script;
+- P2MR control block.
+
+The 35-byte leaf is not a specified script or opcode design. The row is an accounting illustration only. It does not define how signatures are combined, what message each signature commits to, how failures are handled, or how the public key is consumed.
+
+## Signature and public-key sizes
+
+| Scheme | Public key | Signature | Status |
+|---|---:|---:|---|
+| ML-DSA-44 | 1,312 B | 2,420 B | FIPS 204 final |
+| ML-DSA-65 | 1,952 B | 3,309 B | FIPS 204 final |
+| ML-DSA-87 | 2,592 B | 4,627 B | FIPS 204 final |
+| SLH-DSA-SHA2-128s | 32 B | 7,856 B | FIPS 205 final |
+| SLH-DSA-SHA2-128f | 32 B | 17,088 B | FIPS 205 final |
+| Falcon-512 / FN-DSA-512 padded reference | 897 B | 666 B | Pre-standard reference; FIPS 206 is not final |
+
+The Falcon/FN-DSA sizes are fixed padded encoding reference values. They must not be described as FIPS 206 conformance.
+
+## Current script limits: important warning
+
+BIP-342's ordinary tapscript initial stack retains a 520-byte maximum per stack element. The PQ signature and public-key elements shown above exceed this limit:
+
+- ML-DSA signatures: 2,420 / 3,309 / 4,627 bytes;
+- ML-DSA public keys: 1,312 / 1,952 / 2,592 bytes;
+- SLH-DSA signatures: 7,856 / 17,088 bytes;
+- Falcon-512 padded signature and public key: 666 / 897 bytes.
+
+These rows are not spendable under ordinary current tapscript stack rules. BIP-342 describes an OP_SUCCESSx soft-fork path that can bypass the initial-stack size check, but a PQ proposal still has to specify exact opcode semantics, message construction, validation behavior, and deterministic resource/DoS accounting. The model reports whether initial-stack elements fit within 520 bytes; it does not implement such a soft fork.
 
 ## Capacity is not throughput
 
-Capacity is `floor(4,000,000 / transaction_weight)`, assuming a block filled
-only with one transaction type. The displayed transactions per second divides
-that number by 600 seconds.
+The displayed capacity is:
 
-This excludes signature-verification CPU cost. A useful throughput estimate
-also needs measured verification latency, deterministic per-input resource
-accounting, worst-case behavior, and a consensus DoS budget. Size-only capacity
-is not a prediction of real Bitcoin node throughput.
+`floor(4,000,000 / transaction_weight)`
 
-## Validation boundary
+The displayed tx/s divides that number by 600 seconds. It assumes a block filled entirely with one transaction type and ignores coinbase, block headers, mixed transactions, signature-verification CPU, memory, worst-case behavior, mempool policy, and node hardware. These are size-only upper bounds, not real network throughput forecasts.
 
-Unit tests check CompactSize encodings, SegWit marker/flag placement, witness
-serialization, stripped/total byte lengths, and the BIP141 weight calculation.
+## Validation
 
-A CI workflow downloads the pinned Bitcoin Core 32.1 release, verifies the
-archive against its published SHA256SUMS file, and starts an isolated regtest
-node. It first sends each synthetic raw transaction to Core's
-`decoderawtransaction`, comparing total size, weight, vsize, and stripped size.
+Unit tests cover CompactSize boundaries, serialization, witness accounting, P2MR control-block shape and low bit, BIP141 weight/vsize, spend-path comparisons, and the 520-byte stack-element warning.
 
-The same workflow then fetches two pinned, confirmed Bitcoin mainnet transactions
-from the public mempool.space REST API: a native P2WPKH spend and a Taproot
-key-path spend. It checks the API's confirmation flag, verifies that the raw
-transaction decodes to the pinned txid in Bitcoin Core, checks witness shape,
-and compares Core's size/weight/vsize with the API's metadata. The test does not
-broadcast transactions or spend funds. The API is an external CI dependency;
-if it is unavailable or the pinned samples cannot be retrieved, the job fails
-rather than silently skipping the real-world check.
+A CI workflow downloads checksum-verified Bitcoin Core 32.1 and runs synthetic fixtures through `decoderawtransaction`. It also fetches pinned, confirmed P2WPKH and Taproot key-path mainnet transactions from mempool.space, decodes their raw bytes with Bitcoin Core, and compares txid/size/weight/vsize metadata and witness shape.
 
-These are parser and size-accounting checks, not consensus tests. The regtest
-node does not validate mainnet UTXOs or signatures for these fetched samples,
-and the synthetic PQ/P2MR transactions are not consensus-valid spends. The
-workflow does not measure script-execution cost, signature verification, relay
-policy, or network throughput.
+These checks validate parsing and byte-size accounting only. They do not execute the fetched mainnet transactions against their real previous outputs, and they do not validate synthetic PQ/P2MR spends. The mainnet sample check depends on the public mempool.space API.
 
-## How to run
+## Speed benchmark
 
-    python3 bench.py
-    python3 bench.py --inputs 3 --outputs 2
-    python3 -m unittest discover -s tests -v
+`speed.py` is separate from transaction sizing. It uses coincurve/libsecp256k1 for BIP-340 and cryptography for ML-DSA. With `--include-oqs`, it additionally benchmarks SLH-DSA and Falcon-512 if the local liboqs build enables them.
 
-The mainnet comparison additionally requires a running Bitcoin Core RPC server
-and network access to mempool.space:
+Install:
 
-    python3 scripts/mainnet_transaction_crosscheck.py
+    python3 -m pip install -r requirements-speed.txt
+    python3 speed.py --n 200
+
+Optional liboqs algorithms:
+
+    python3 -m pip install -r requirements-speed-oqs.txt
+    python3 speed.py --n 100 --include-oqs
+
+These are implementation-specific primitive microbenchmarks over a fixed 32-byte message, not Bitcoin Core full-node benchmarks. See [CODE_REVIEW.md](CODE_REVIEW.md) for the detailed review, priorities, and limitations.
