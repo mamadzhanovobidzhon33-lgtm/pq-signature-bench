@@ -76,10 +76,9 @@ def make_bip340_case():
         return secret.sign_schnorr(MESSAGE, aux_randomness=AUX_RANDOMNESS)
 
     def verify():
-        if not public.verify(signature, MESSAGE):
-            raise RuntimeError("BIP-340 verification unexpectedly failed")
+        return public.verify(signature, MESSAGE)
 
-    if len(signature) != 64 or not public.verify(signature, MESSAGE):
+    if len(signature) != 64 or not verify():
         raise RuntimeError("BIP-340 self-test failed")
     return {
         "name": "Schnorr BIP-340",
@@ -94,6 +93,7 @@ def make_bip340_case():
 
 def make_cryptography_mldsa_cases():
     try:
+        from cryptography.exceptions import InvalidSignature
         from cryptography.hazmat.primitives import serialization
         from cryptography.hazmat.primitives.asymmetric import mldsa
     except (ImportError, AttributeError):
@@ -110,7 +110,15 @@ def make_cryptography_mldsa_cases():
         secret = key_class.generate()
         public = secret.public_key()
         signature = secret.sign(MESSAGE)
-        public.verify(signature, MESSAGE)
+        def verify():
+            try:
+                public.verify(signature, MESSAGE)
+            except InvalidSignature:
+                return False
+            return True
+
+        if not verify():
+            raise RuntimeError(f"{name} self-test failed")
         public_bytes = public.public_bytes(
             serialization.Encoding.Raw, serialization.PublicFormat.Raw
         )
@@ -121,7 +129,7 @@ def make_cryptography_mldsa_cases():
                 "backend": f"cryptography {package_version('cryptography')}",
                 "keygen": cls.generate,
                 "sign": lambda: sk.sign(MESSAGE),
-                "verify": lambda: pk.verify(sig, MESSAGE),
+                "verify": verify,
                 "public_key_bytes": pk_bytes,
                 "signature_bytes": len(sig),
             }
@@ -152,7 +160,10 @@ def make_liboqs_cases():
         public_bytes = signer.generate_keypair()
         signature = signer.sign(MESSAGE)
         verifier = oqs.Signature(mechanism)
-        if not verifier.verify(MESSAGE, signature, public_bytes):
+        def verify():
+            return verifier.verify(MESSAGE, signature, public_bytes)
+
+        if not verify():
             raise RuntimeError(f"{mechanism} self-test failed")
 
         def make_case(algorithm, display, sign_context, verify_context, pk, sig):
@@ -161,7 +172,7 @@ def make_liboqs_cases():
                 "backend": f"liboqs {package_version('liboqs-python')} ({algorithm})",
                 "keygen": lambda: _oqs_keygen(oqs, algorithm),
                 "sign": lambda: sign_context.sign(MESSAGE),
-                "verify": lambda: verify_context.verify(MESSAGE, sig),
+                "verify": verify,
                 "public_key_bytes": len(pk),
                 "signature_bytes": len(sig),
                 "cleanup": lambda: (sign_context.free(), verify_context.free()),
