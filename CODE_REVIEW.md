@@ -120,7 +120,7 @@ FIPS 204 and FIPS 205 parameter sizes are fixed by their published standards ([N
 
 ## Speed benchmark methodology
 
-The revised benchmark uses coincurve, a Python binding to libsecp256k1, for a 32-byte-message BIP-340 baseline. It uses cryptography's ML-DSA API for ML-DSA and optionally liboqs for SLH-DSA and the pre-standard Falcon-512 mechanism when the local liboqs build enables them.
+The revised benchmark uses coincurve, a Python binding to libsecp256k1, for a 32-byte-message BIP-340 baseline. It uses cryptography's ML-DSA API for ML-DSA and optionally liboqs-python 0.17.0 for SLH-DSA and the pre-standard Falcon-padded-512 mechanism when the local build enables them.
 
 Important limitations:
 
