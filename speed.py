@@ -158,15 +158,15 @@ def make_liboqs_cases():
         signer = oqs.Signature(mechanism)
         public_bytes = signer.generate_keypair()
         signature = signer.sign(MESSAGE)
-        verifier = oqs.Signature(mechanism, public_bytes)
-        if not verifier.verify(MESSAGE, signature):
+        verifier = oqs.Signature(mechanism)
+        if not verifier.verify(MESSAGE, signature, public_bytes):
             raise RuntimeError(f"{mechanism} self-test failed")
 
         def make_case(algorithm, display, sign_context, verify_context, pk, sig):
             return {
                 "name": display,
                 "backend": f"liboqs {package_version('liboqs-python')} ({algorithm})",
-                "keygen": lambda: oqs.Signature(algorithm).generate_keypair(),
+                "keygen": lambda: _oqs_keygen(oqs, algorithm),
                 "sign": lambda: sign_context.sign(MESSAGE),
                 "verify": lambda: verify_context.verify(MESSAGE, sig),
                 "public_key_bytes": len(pk),
@@ -175,6 +175,11 @@ def make_liboqs_cases():
 
         cases.append(make_case(mechanism, label, signer, verifier, public_bytes, signature))
     return cases, skipped
+
+
+def _oqs_keygen(oqs_module, algorithm: str):
+    with oqs_module.Signature(algorithm) as temporary:
+        return temporary.generate_keypair()
 
 
 def main() -> None:
