@@ -169,7 +169,10 @@ def make_liboqs_cases():
         def make_case(algorithm, display, sign_context, verify_context, pk, sig, verify_fn):
             return {
                 "name": display,
-                "backend": f"liboqs {package_version('liboqs-python')} ({algorithm})",
+                "backend": (
+                    f"liboqs-python {package_version('liboqs-python')} / "
+                    f"liboqs {sign_context.details.get('version', 'unknown')} ({algorithm})"
+                ),
                 "keygen": lambda: _oqs_keygen(oqs, algorithm),
                 "sign": lambda: sign_context.sign(MESSAGE),
                 "verify": verify_fn,
@@ -197,7 +200,11 @@ def main() -> None:
     )
     args = parser.parse_args()
 
-    print(f"Python: {sys.version.split()[0]} | OS: {platform.platform()}")
+    processor = platform.processor() or "unknown"
+    print(
+        f"Python: {sys.version.split()[0]} | OS: {platform.platform()} | "
+        f"machine: {platform.machine()} | processor: {processor}"
+    )
     print(f"Message: fixed {len(MESSAGE)}-byte digest | n={args.n} | repeats={args.repeats}")
     print("BIP-340 aux randomness: fixed all-zero 32 bytes (repeatable benchmark mode).\n")
 
