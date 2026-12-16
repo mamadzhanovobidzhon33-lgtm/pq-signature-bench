@@ -21,6 +21,7 @@ This document distinguishes confirmed code defects from modeling limitations. Th
 | H-02 | The 35-byte hybrid leaf is only a byte-count placeholder. It does not specify opcode semantics, signature-message construction, key handling, validation order, or failure behavior. | Hybrid size is illustrative, not an implementable design. | Labelled as illustrative in the model. |
 | H-03 | A Bitcoin Core `decoderawtransaction` cross-check only proves that a parser decodes the bytes and agrees on size metadata. | It does not validate UTXO availability, script execution, control-block commitment, signatures, relay policy, or consensus. | Mainnet fixtures additionally check the prevout scriptPubKey template; this is not spend validation. |
 | H-04 | A single transaction template is repeated for every input and output. | Mixed-input transactions, varying scripts, annexes, change outputs, and heterogeneous spends are not represented. | Still a deliberate simplifying assumption; next model iteration should support per-input/per-output objects. |
+| H-05 | Original `main/bench.py` labelled PQ rows as P2MR but only serialized signature/key items; it omitted the leaf script and P2MR control block entirely. | The original P2MR witness was undercounted and did not represent a P2MR script-path spend. The hybrid row also put the 32-byte Schnorr key in the witness instead of accounting for it in the leaf script. | Replaced with explicit script/control-block items and separate Taproot/P2MR path layouts. |
 
 ### Medium
 
