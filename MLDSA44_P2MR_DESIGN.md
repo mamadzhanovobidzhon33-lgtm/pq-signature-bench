@@ -39,7 +39,7 @@ Use a P2MR output as defined by the BIP-360 draft:
 
 The output commits to the leaf script through the P2MR TapLeaf/TapBranch construction. The leaf contains a dedicated ML-DSA verification instruction. The public key is supplied at spend time in the witness and is authenticated by the signature check itself; the leaf script commits to the algorithm and policy, not to the variable-length key bytes.
 
-Important BIP-360 v0.13.0 constraint: a depth-zero P2MR tree is anyone-can-spend. A real spend template must use a tree depth of at least one (for the size example below, exactly one sibling hash).
+BIP-360 version nuance: v0.12.0 made depth-zero P2MR trees anyone-can-spend, but v0.13.0 restores normal script execution for these trees. Thus this proposal's depth-zero single-leaf example is valid under the current v0.13.0 draft. Wallet or relay policy may still discourage depth-zero spends.
 
 ## 4. Proposed spend template
 
