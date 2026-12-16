@@ -30,6 +30,8 @@ SCHEMES = {
 
 def varint(n: int) -> int:
     """Length in bytes of a Bitcoin CompactSize integer."""
+    if n < 0:
+        raise ValueError("CompactSize cannot encode a negative integer")
     if n < 0xFD:
         return 1
     if n <= 0xFFFF:
