@@ -33,7 +33,8 @@ def positive(value: str) -> int:
 
 
 def measure(operation, n: int, repeats: int) -> dict[str, float]:
-    for _ in range(min(20, n)):
+    warmup_count = min(20, n) if repeats > 1 else 0
+    for _ in range(warmup_count):
         operation()
     samples = []
     for _ in range(repeats):
