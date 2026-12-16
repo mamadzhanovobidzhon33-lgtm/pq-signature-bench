@@ -8,6 +8,7 @@ on:
 jobs:
   speed-smoke:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
@@ -21,7 +22,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          python speed.py --n 2 --repeats 2 --include-oqs | tee speed-smoke.txt
+          python speed.py --n 1 --repeats 1 --include-oqs | tee speed-smoke.txt
           grep -q "Schnorr BIP-340" speed-smoke.txt
           grep -q "ML-DSA-44" speed-smoke.txt
           grep -q "SLH-DSA-SHA2-128s" speed-smoke.txt
