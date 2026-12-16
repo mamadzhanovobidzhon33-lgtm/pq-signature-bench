@@ -21,13 +21,14 @@ def compact_size(n: int) -> bytes:
     raise ValueError("CompactSize value exceeds uint64")
 
 
-def _script_pubkey(length: int) -> bytes:
+def _script_pubkey(length: int, witness_version: int = 1) -> bytes:
     if length < 0:
         raise ValueError("scriptPubKey length cannot be negative")
     if length == 22:
         return b"\x00\x14" + bytes(20)
-    if length == 34:
-        return b"\x51\x20" + bytes(32)
+    if length == 34 and 0 <= witness_version <= 16:
+        opcode = 0x00 if witness_version == 0 else 0x50 + witness_version
+        return bytes((opcode, 0x20)) + bytes(32)
     return bytes(length)
 
 
@@ -66,13 +67,14 @@ def serialize_transaction(
     script_pubkey_len: int,
     inputs: int = 1,
     outputs: int = 2,
+    witness_version: int = 1,
 ) -> SerializedTransaction:
     if inputs < 1 or outputs < 1:
         raise ValueError("inputs and outputs must be at least 1")
     if script_pubkey_len < 0:
         raise ValueError("scriptPubKey length cannot be negative")
 
-    script = _script_pubkey(script_pubkey_len)
+    script = _script_pubkey(script_pubkey_len, witness_version)
     version = (2).to_bytes(4, "little")
     locktime = bytes(4)
     vin_count = compact_size(inputs)
