@@ -56,6 +56,8 @@ def main() -> None:
     cli = os.environ.get("BITCOIN_CLI", "bitcoin-cli")
     api = os.environ.get("MEMPOOL_API_BASE", "https://mempool.space/api").rstrip("/")
     datadir = os.environ.get("BITCOIN_DATADIR")
+    rpc_user = os.environ.get("BITCOIN_RPC_USER", "pqbench")
+    rpc_password = os.environ.get("BITCOIN_RPC_PASSWORD", "pqbench-ci-only")
     checked = 0
 
     for expected_type, txid in SAMPLES.items():
@@ -72,7 +74,11 @@ def main() -> None:
             command = [cli, "-regtest"]
             if datadir:
                 command.append(f"-datadir={datadir}")
-            command.extend(["decoderawtransaction", raw_hex])
+            command.extend([
+                f"-rpcuser={rpc_user}",
+                f"-rpcpassword={rpc_password}",
+                "decoderawtransaction", raw_hex,
+            ])
             completed = subprocess.run(
                 command, check=True, capture_output=True, text=True
             )
