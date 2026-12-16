@@ -20,9 +20,10 @@ node. Dummy prevouts and output values are used to make lengths reproducible.
 - Each input's witness stack: item count, then each item length and payload.
 - Version and locktime.
 
-The scriptPubKey fixture is P2WPKH-shaped for 22-byte scripts and
-Taproot/P2MR-shaped for 34-byte scripts. The model uses zero-filled payloads;
-it does not validate the output scripts or spendability.
+The scriptPubKey fixture is P2WPKH (witness v0, OP_0 PUSH20) for 22-byte
+scripts, Taproot (witness v1, OP_1 PUSH32) for the Taproot 34-byte case, and
+P2MR (witness v2, OP_2 PUSH32) for P2MR 34-byte cases. The 32-byte programs are
+zero-filled; the model does not validate output scripts or spendability.
 
 Weight is computed from actual serialized byte lengths using BIP141's formula:
 
