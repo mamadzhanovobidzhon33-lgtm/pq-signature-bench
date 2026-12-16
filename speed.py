@@ -148,7 +148,7 @@ def make_liboqs_cases():
     wanted = (
         ("SLH-DSA-SHA2-128s", "SLH-DSA-SHA2-128s"),
         ("SLH-DSA-SHA2-128f", "SLH-DSA-SHA2-128f"),
-        ("Falcon-512", "Falcon-512 (pre-standard reference)"),
+        ("Falcon-padded-512", "Falcon-512 padded (pre-standard reference)"),
     )
     cases = []
     skipped = []
