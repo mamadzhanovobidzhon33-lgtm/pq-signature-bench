@@ -48,7 +48,7 @@ Illustrative witness stack, in serialized order:
 1. ML-DSA-44 signature: exactly 2,420 bytes;
 2. ML-DSA-44 public key: exactly 1,312 bytes;
 3. leaf script: one dedicated ML-DSA-44 verification opcode (one byte in this size-only sketch);
-4. control block: 33 bytes for depth one (one control byte + one 32-byte Merkle sibling).
+4. control block: one byte for depth zero (the control byte only).
 
 The new leaf-version rules would:
 - recognize the dedicated PQ leaf version before applying ordinary tapscript's 520-byte initial-stack element limit;
@@ -93,21 +93,21 @@ A 520-byte exception for just these two authenticated witness items is not suffi
 
 ## 7. First-order witness-size estimate
 
-For the illustrative depth-one witness above:
+For the illustrative depth-zero witness above:
 
 | Item | Payload bytes | CompactSize prefix |
 |---|---:|---:|
 | ML-DSA-44 signature | 2,420 | 3 |
 | ML-DSA-44 public key | 1,312 | 3 |
 | one-byte leaf script | 1 | 1 |
-| depth-one control block | 33 | 1 |
+| depth-zero control block | 1 | 1 |
 | witness item count | — | 1 |
 
-Total serialized witness: 4,775 bytes.
+Total serialized witness: 4,743 bytes.
 
 This is a serialization estimate only. It excludes any optional annex and assumes the one-byte script and 33-byte control block described above. Under current SegWit witness accounting, those bytes are witness weight, but a future PQ consensus design must explicitly decide its accounting and resource rules.
 
-The current abstract ML-DSA-44 row models only signature + public key. The P2MR template adds 36 witness bytes (one-byte script plus its prefix, and the 33-byte control block plus its prefix); the item-count prefix remains one byte. This is not yet a replacement for the existing abstract row.
+The current abstract ML-DSA-44 row models only signature + public key. The depth-zero P2MR template adds 4 witness bytes (one-byte script plus its prefix, and one-byte control block plus its prefix); the item-count prefix remains one byte. This is not yet a replacement for the existing abstract row.
 
 ## 8. Security review checklist
 
