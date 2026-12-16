@@ -44,7 +44,7 @@ This document distinguishes confirmed code defects from modeling limitations. Th
 
 ## Serialization math
 
-For base (stripped) size B and total serialized size T:
+[BIP-141](https://bips.dev/141/) defines transaction weight and virtual size. For base (stripped) size B and total serialized size T:
 
 `weight = 3 * B + T = 4 * B + witness_bytes`
 
@@ -77,7 +77,7 @@ The revised serializer constructs version, input count and inputs, output count 
 - At depth 0 the control block is 1 byte; at depth 1 it is 33 bytes.
 - At depth 8, the control block is 257 bytes, so its CompactSize length prefix grows from 1 to 3 bytes.
 
-The BIP-360 version matters. Version 0.12.0 made depth-zero trees anyone-can-spend; version 0.13.0 (dated 2026-12-04 in the current draft history) restores execution of depth-zero leaf scripts. The model's depth-zero Schnorr example is intended as a 0.13.0-style script path. P2MR remains a draft, not deployed Bitcoin consensus.
+The [BIP-360 version](https://bips.dev/360/) matters. Version 0.12.0 made depth-zero trees anyone-can-spend; version 0.13.0 (dated 2026-12-04 in the current draft history) restores execution of depth-zero leaf scripts. The model's depth-zero Schnorr example is intended as a 0.13.0-style script path. P2MR remains a draft, not deployed Bitcoin consensus.
 
 ### Hybrid
 
@@ -94,7 +94,7 @@ The current hybrid row serializes separate items for a 64-byte Schnorr signature
 | SLH-DSA-SHA2-128f | 32 B | 17,088 B | FIPS 205, final |
 | Falcon-512 / FN-DSA-512 padded reference | 897 B | 666 B | Fixed padded encoding in the Falcon/FN-DSA draft ecosystem; FIPS 206 not final |
 
-FIPS 204 and FIPS 205 parameter sizes are fixed by their published standards. The FN-DSA row must not be labelled FIPS-conformant until FIPS 206 is published and the implementation is tested against that final text and its validation vectors.
+FIPS 204 and FIPS 205 parameter sizes are fixed by their published standards ([NIST FIPS 204](https://csrc.nist.gov/pubs/fips/204/final), [NIST FIPS 205](https://csrc.nist.gov/pubs/fips/205/final)). The 666/897-byte padded Falcon reference is listed in the [IETF COSE Falcon draft](https://datatracker.ietf.org/doc/html/draft-ietf-cose-falcon-07); it must not be labelled FIPS-conformant. NIST IR 8547 (October 2026) still says NIST is developing a FALCON-derived FIPS, so FIPS 206 is not final ([NIST IR 8547](https://nvlpubs.nist.gov/nistpubs/ir/2026/NIST.IR.8547.pdf)).
 
 ## Speed benchmark methodology
 
