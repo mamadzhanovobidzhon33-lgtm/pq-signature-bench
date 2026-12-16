@@ -1,19 +1,34 @@
-# Transaction model v2: assumptions and limitations
+# Transaction model v2: byte serialization, assumptions, and limitations
 
 ## Purpose
 
-This branch replaces the old "signature + key" shortcut with a model that
-accounts for each witness stack element independently. It is an analytical
-size comparison, not Bitcoin Core code, a BIP, or a consensus implementation.
+The model now builds deterministic synthetic transaction byte strings rather
+than deriving transaction weight only from a hand-written size formula.
+`tx_serialize.py` serializes version, input count and inputs, output count and
+outputs, SegWit marker/flag, per-input witness stacks, and locktime.
 
-## What changed
+This is a byte-level serializer for controlled fixtures. It is not Bitcoin Core,
+a BIP, a consensus implementation, or an external cross-check against a Bitcoin
+node. Dummy prevouts and output values are used to make lengths reproducible.
 
-- Every witness item has its own CompactSize length prefix.
-- Witness item count is serialized explicitly.
-- Script-path leaf script and control block are separate witness items.
-- Hybrid Schnorr + ML-DSA uses distinct signature and public-key elements.
-- Transaction weight and virtual size are reported separately.
-- Block capacity and transactions/second are labeled as arithmetic upper bounds.
+## What is serialized
+
+- Each input: 32-byte dummy prevout txid, 4-byte output index, empty scriptSig,
+  and 4-byte sequence.
+- Each output: 8-byte value, CompactSize script length, and script bytes.
+- SegWit marker and flag: included in total serialization, excluded from stripped.
+- Each input's witness stack: item count, then each item length and payload.
+- Version and locktime.
+
+The scriptPubKey fixture is P2WPKH-shaped for 22-byte scripts and
+Taproot/P2MR-shaped for 34-byte scripts. The model uses zero-filled payloads;
+it does not validate the output scripts or spendability.
+
+Weight is computed from actual serialized byte lengths using BIP141's formula:
+
+`weight = 3 * stripped_size + total_size`
+
+Virtual size is `ceil(weight / 4)`.
 
 ## Scenarios and assumptions
 
@@ -25,10 +40,9 @@ size comparison, not Bitcoin Core code, a BIP, or a consensus implementation.
 | ML-DSA-44 P2MR sketch | 2420, 1312, 1, 1 | 34 |
 | Hybrid P2MR sketch | 64, 2420, 1312, 35, 1 | 34 |
 
-The model assumes one input template repeated for every input, empty scriptSig,
-41 non-witness bytes per input, identical outputs, and a SegWit marker/flag.
-It omits annexes, arbitrary scripts, coinbase overhead, block headers, mixed
-transactions, mempool effects, and hardware diversity.
+The model repeats one input template and one output script template. All inputs
+use the same witness lengths. It omits annexes, arbitrary scripts, coinbase,
+block headers, mixed transactions, mempool effects, and hardware diversity.
 
 The depth-zero Schnorr P2MR scenario is a size reference for the BIP-360 draft,
 not a claim that P2MR is deployed consensus.
@@ -53,24 +67,28 @@ The modeled stack is [signature, public key, leaf script, control block]:
 Total: **3743 witness bytes** at depth zero. Each additional Merkle level adds
 32 bytes to the control block.
 
-## Weight and capacity arithmetic
+## Capacity is not throughput
 
-Weight is 4 * non-witness bytes + witness bytes; virtual size is ceil(weight / 4).
-Capacity is floor(4,000,000 / transaction_weight). The displayed transactions
-per second divides that capacity by 600 seconds.
+Capacity is `floor(4,000,000 / transaction_weight)`, assuming a block filled
+only with one transaction type. The displayed transactions per second divides
+that number by 600 seconds.
 
 This excludes signature-verification CPU cost. A useful throughput estimate
 also needs measured verification latency, deterministic per-input resource
-accounting, worst-case behavior, and a consensus DoS budget. Size-only
-capacity is not a prediction of real Bitcoin node throughput.
+accounting, worst-case behavior, and a consensus DoS budget. Size-only capacity
+is not a prediction of real Bitcoin node throughput.
 
-## Not modeled
+## Validation boundary
 
-- Actual transaction serialization/deserialization against Bitcoin Core.
-- Script execution or cryptographic verification.
-- Consensus rules, signature message construction, leaf-version allocation,
-  or activation/soft-fork design.
-- Fees, fee markets, block composition, propagation, or variable DER lengths.
+Unit tests check CompactSize encodings, SegWit marker/flag placement, witness
+serialization, stripped/total byte lengths, and the BIP141 weight calculation.
+The current CI does **not** invoke Bitcoin Core's `decoderawtransaction` or
+compare against a Core-generated transaction. That independent interoperability
+check remains future work.
+
+The serializer also does not verify signatures, execute scripts, or validate
+consensus rules, signature message construction, leaf-version allocation, or
+soft-fork activation.
 
 ## How to run
 
