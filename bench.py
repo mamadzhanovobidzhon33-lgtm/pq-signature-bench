@@ -44,20 +44,20 @@ SCHEMES = {
     "Schnorr Taproot key path": Scheme("Schnorr Taproot key path", (64,), 34, "deployed",
         "64-byte default Schnorr signature; public key committed in output"),
     "Schnorr P2MR depth-zero": Scheme("Schnorr P2MR depth-zero", (64, 34, 1), 34, "draft reference",
-        "BIP-360 v0.13.0-style script path; 34-byte leaf and 1-byte control block"), 2,
+        "BIP-360 v0.13.0-style script path; 34-byte leaf and 1-byte control block", witness_version=2),
     "ML-DSA-44 P2MR depth-zero": Scheme("ML-DSA-44 P2MR depth-zero", (2420, 1312, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block", witness_version=2),
     "ML-DSA-65 P2MR depth-zero": Scheme("ML-DSA-65 P2MR depth-zero", (3309, 1952, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block", witness_version=2),
     "ML-DSA-87 P2MR depth-zero": Scheme("ML-DSA-87 P2MR depth-zero", (4627, 2592, 1, 1), 34, "hypothetical",
-        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block"), 2,
+        "FIPS 204 sizes; one-byte placeholder leaf and depth-zero control block", witness_version=2),
     "SLH-DSA-128s P2MR depth-zero": Scheme("SLH-DSA-128s P2MR depth-zero", (7856, 32, 1, 1), 34, "hypothetical",
-        "FIPS 205 sizes; public key and signature in separate witness elements"), 2,
+        "FIPS 205 sizes; public key and signature in separate witness elements", witness_version=2),
     "SLH-DSA-128f P2MR depth-zero": Scheme("SLH-DSA-128f P2MR depth-zero", (17088, 32, 1, 1), 34, "hypothetical",
-        "FIPS 205 sizes; public key and signature in separate witness elements"), 2,
+        "FIPS 205 sizes; public key and signature in separate witness elements", witness_version=2),
     "Hybrid Schnorr + ML-DSA-44 P2MR": Scheme(
         "Hybrid Schnorr + ML-DSA-44 P2MR", (64, 2420, 1312, 35, 1), 34, "hypothetical",
-        "Separate signatures and ML-DSA key; 35-byte placeholder leaf"), 2,
+        "Separate signatures and ML-DSA key; 35-byte placeholder leaf", witness_version=2),
 }
 
 
