@@ -2,8 +2,8 @@
 
 ## Purpose
 
-The model now builds deterministic synthetic transaction byte strings rather
-than deriving transaction weight only from a hand-written size formula.
+The model builds deterministic synthetic transaction byte strings rather than
+deriving transaction weight only from a hand-written size formula.
 `tx_serialize.py` serializes version, input count and inputs, output count and
 outputs, SegWit marker/flag, per-input witness stacks, and locktime.
 
@@ -83,23 +83,34 @@ is not a prediction of real Bitcoin node throughput.
 
 Unit tests check CompactSize encodings, SegWit marker/flag placement, witness
 serialization, stripped/total byte lengths, and the BIP141 weight calculation.
-A separate CI workflow downloads the pinned Bitcoin Core 32.1 release, verifies
-the archive against its published SHA256SUMS file, starts an isolated regtest
-node, and sends each synthetic raw transaction to Core's
-`decoderawtransaction`. It compares total size, weight, vsize, and stripped
-size (derived from Core's weight and total size).
 
-This is an independent byte-parser/size cross-check, not a consensus test:
-the node does not check whether dummy prevouts exist, whether scripts execute,
-whether signatures are valid, or whether the hypothetical PQ spends are
-consensus-valid. It also does not broadcast the fixtures to the network.
+A CI workflow downloads the pinned Bitcoin Core 32.1 release, verifies the
+archive against its published SHA256SUMS file, and starts an isolated regtest
+node. It first sends each synthetic raw transaction to Core's
+`decoderawtransaction`, comparing total size, weight, vsize, and stripped size.
 
-The serializer also does not verify signatures, execute scripts, or validate
-consensus rules, signature message construction, leaf-version allocation, or
-soft-fork activation.
+The same workflow then fetches two pinned, confirmed Bitcoin mainnet transactions
+from the public mempool.space REST API: a native P2WPKH spend and a Taproot
+key-path spend. It checks the API's confirmation flag, verifies that the raw
+transaction decodes to the pinned txid in Bitcoin Core, checks witness shape,
+and compares Core's size/weight/vsize with the API's metadata. The test does not
+broadcast transactions or spend funds. The API is an external CI dependency;
+if it is unavailable or the pinned samples cannot be retrieved, the job fails
+rather than silently skipping the real-world check.
+
+These are parser and size-accounting checks, not consensus tests. The regtest
+node does not validate mainnet UTXOs or signatures for these fetched samples,
+and the synthetic PQ/P2MR transactions are not consensus-valid spends. The
+workflow does not measure script-execution cost, signature verification, relay
+policy, or network throughput.
 
 ## How to run
 
     python3 bench.py
     python3 bench.py --inputs 3 --outputs 2
     python3 -m unittest discover -s tests -v
+
+The mainnet comparison additionally requires a running Bitcoin Core RPC server
+and network access to mempool.space:
+
+    python3 scripts/mainnet_transaction_crosscheck.py
