@@ -1,5 +1,6 @@
 import unittest
 import bench
+from tx_serialize import compact_size, serialize_transaction
 
 
 class CompactSizeTests(unittest.TestCase):
@@ -26,6 +27,43 @@ class WitnessSerializationModelTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             bench.witness_serialized_size((64, -1))
 
+
+
+class RawTransactionSerializationTests(unittest.TestCase):
+    def test_compact_size_encodes_real_bytes(self):
+        self.assertEqual(compact_size(252), b"\\xfc")
+        self.assertEqual(compact_size(253), b"\\xfd\\xfd\\x00")
+        self.assertEqual(compact_size(65536), b"\\xfe\\x00\\x00\\x01\\x00")
+
+    def test_segwit_marker_flag_and_witness_are_in_total_serialization(self):
+        tx = serialize_transaction((64,), 34, inputs=1, outputs=2)
+        self.assertEqual(tx.total[4:6], b"\\x00\\x01")
+        self.assertNotIn(b"\\x00\\x01", tx.stripped[:6])
+        self.assertGreater(len(tx.total), len(tx.stripped))
+        self.assertEqual(tx.weight, 3 * len(tx.stripped) + len(tx.total))
+        self.assertEqual(tx.vsize, (tx.weight + 3) // 4)
+
+    def test_serialized_lengths_match_reported_model_metrics(self):
+        for row in bench.results(1, 2):
+            scheme = bench.SCHEMES[row["name"]]
+            tx = serialize_transaction(scheme.witness_items, scheme.script_pubkey_len)
+            with self.subTest(scheme=row["name"]):
+                self.assertEqual(row["base_bytes"], len(tx.stripped))
+                self.assertEqual(row["total_bytes"], len(tx.total))
+                self.assertEqual(row["weight"], tx.weight)
+                self.assertEqual(row["vsize"], tx.vsize)
+
+    def test_multiple_inputs_repeat_witness_serialization(self):
+        one = serialize_transaction((64,), 34, inputs=1, outputs=2)
+        two = serialize_transaction((64,), 34, inputs=2, outputs=2)
+        self.assertGreater(len(two.total), len(one.total))
+        self.assertGreater(two.weight, one.weight)
+
+    def test_invalid_transaction_dimensions_rejected(self):
+        with self.assertRaises(ValueError):
+            serialize_transaction((64,), 34, inputs=0, outputs=2)
+        with self.assertRaises(ValueError):
+            serialize_transaction((64,), 34, inputs=1, outputs=0)
 
 class TransactionModelTests(unittest.TestCase):
     def test_taproot_key_path_reference(self):
