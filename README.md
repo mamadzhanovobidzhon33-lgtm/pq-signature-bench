@@ -2,41 +2,51 @@
 
 [English version](README.en.md)
 
-Исследовательская модель того, как постквантовые подписи могут изменить размер Bitcoin-подобной транзакции.
+Исследовательская модель стоимости witness и размера Bitcoin-like транзакций при сравнении ECDSA/Schnorr и постквантовых подписей.
 
-Модель сериализует синтетическую транзакцию в байты: inputs, outputs, SegWit marker/flag и каждый элемент witness с CompactSize-префиксом. Weight и vsize вычисляются из длины полученных byte strings. Она **не является Bitcoin Core, BIP или реализацией консенсуса**. Строки ML-DSA, SLH-DSA и hybrid — гипотетические схемы будущих правил консенсуса.
+Модель строит синтетические байты транзакции и считает BIP141 weight/vsize. Это **не Bitcoin Core, не BIP и не реализация консенсуса**. PQ и hybrid-сценарии — гипотетические layouts для будущих правил.
 
 ## Запуск
 
-Нужен только Python 3, зависимостей нет.
+Для size-модели нужны только Python 3 и стандартная библиотека:
 
     python3 bench.py
     python3 bench.py --inputs 3 --outputs 2
     python3 -m unittest discover -s tests -v
 
+Для speed benchmark:
+
+    python3 -m pip install -r requirements-speed.txt
+    python3 speed.py --n 200
+
+Опционально SLH-DSA и Falcon через liboqs:
+
+    python3 -m pip install -r requirements-speed-oqs.txt
+    python3 speed.py --n 100 --include-oqs
+
 ## Что сравнивается
 
-- ECDSA P2WPKH — контрольный пример.
-- Schnorr Taproot key path — контрольный пример.
-- Schnorr P2MR depth-zero — reference-сценарий по draft BIP-360.
-- ML-DSA-44/65/87 P2MR — гипотетические сценарии на размерах FIPS 204.
-- SLH-DSA-128s/128f P2MR — гипотетические сценарии на размерах FIPS 205.
-- Hybrid Schnorr + ML-DSA-44 P2MR — отдельные элементы witness для обеих подписей.
+- ECDSA P2WPKH — контрольный размерный сценарий.
+- Schnorr Taproot key path.
+- Schnorr Taproot script path.
+- Schnorr P2MR script path, depth 0 и depth 1.
+- ML-DSA-44/65/87 P2MR.
+- SLH-DSA-SHA2-128s/128f P2MR.
+- Falcon-512 / FN-DSA-512 padded reference.
+- Hybrid Schnorr + ML-DSA-44 P2MR.
 
-## Важные допущения
+## Критические ограничения модели
 
-- Один и тот же шаблон входа повторяется для каждого input; все outputs имеют одинаковую длину scriptPubKey.
-- У каждого witness item учитываются собственная длина и CompactSize-префикс.
-- Для P2MR depth-zero отдельно учитываются leaf script и control block.
-- ML-DSA P2MR использует placeholder leaf script длиной 1 байт. Hybrid использует placeholder leaf script длиной 35 байт. Это расчетные допущения, а не утверждённые скрипты или opcode.
-- В модели нет выполнения скрипта и проверки криптографических подписей. Современный tapscript не проверяет ML-DSA.
-- Блок считается полностью заполненным однотипными транзакциями: 4 000 000 WU, интервал 600 секунд. Coinbase, заголовок, смешанный состав блока и ограничения CPU/DoS не учитываются.
+- Weight: `3 * stripped_size + total_size`; vsize: `(weight + 3) // 4`.
+- Учитываются SegWit marker/flag и все CompactSize prefixes.
+- P2MR control block имеет размер `1 + 32*m`; low bit контрольного байта должен быть 1. В синтетическом fixture используется `0xc1`.
+- P2MR depth-zero зависит от версии draft BIP-360: в 0.13.0 leaf script снова исполняется. P2MR пока не активирован в Bitcoin consensus.
+- ML-DSA/SLH-DSA элементы превышают обычный 520-byte tapscript stack-element limit. Для PQ-spend потребуется специально определённое soft-fork правило; текущая модель лишь помечает это нарушение.
+- 35-byte hybrid leaf и 1-byte PQ leaf — placeholders, а не утверждённые скрипты или opcode.
+- Каждый input повторяет один шаблон, каждый output — один шаблон. Нет смешанных input типов, annex, выполнения скрипта, проверки подписей или CPU/DoS модели.
+- tx/block и tx/s — только верхняя арифметическая оценка по размеру, не прогноз пропускной способности сети.
 
-Поэтому tx/block и tx/s — только арифметическая верхняя граница по размеру, **не прогноз пропускной способности реальной сети**.
-
-В CI Bitcoin Core 32.1 сверяет синтетические сценарии и две подтверждённые mainnet-транзакции: native P2WPKH и Taproot key-path. Для реальных транзакций проверяются подтверждение, txid, форма witness, size, weight и vsize. Это проверка байтов и метаданных, не валидация UTXO, скриптов, подписей или консенсуса. Данные mainnet берутся из публичного API mempool.space; CI требует доступности API. Подробности: [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
-
-Важно: реальных mainnet-транзакций P2MR/ML-DSA в этой проверке нет — эти строки остаются гипотетическими сценариями.
+CI сверяет синтетические транзакции с Bitcoin Core 32.1 и проверяет две подтверждённые mainnet-транзакции (P2WPKH и Taproot key-path) на уровне raw parsing и size metadata. Это не проверка UTXO, скриптов, подписей или консенсуса. Mainnet check использует публичный mempool.space API.
 
 ## Размеры ключей и подписей
 
@@ -45,12 +55,17 @@
 | ML-DSA-44 | 1312 | 2420 |
 | ML-DSA-65 | 1952 | 3309 |
 | ML-DSA-87 | 2592 | 4627 |
-| SLH-DSA-128s | 32 | 7856 |
-| SLH-DSA-128f | 32 | 17088 |
+| SLH-DSA-SHA2-128s | 32 | 7856 |
+| SLH-DSA-SHA2-128f | 32 | 17088 |
+| Falcon-512 / FN-DSA-512 padded reference | 897 | 666 |
 
-## Отдельный эксперимент скорости
+ML-DSA размеры приведены по FIPS 204, SLH-DSA — по FIPS 205. Falcon/FN-DSA значения — padded reference; FIPS 206 не является финальным стандартом.
 
-Эксперименты криптографических API находятся отдельно от size-модели. Их результаты зависят от CPU, библиотек и окружения; они не являются измерением производительности Bitcoin-узла.
+## Speed benchmark
+
+`speed.py` использует BIP-340 через coincurve/libsecp256k1 как Bitcoin-relevant baseline, cryptography для ML-DSA и опциональный liboqs для SLH-DSA/Falcon, если алгоритмы включены в локальную сборку. Это microbenchmark криптографических примитивов, не измерение Bitcoin Core node validation. Библиотека и backend выводятся рядом с результатами.
+
+Подробный code review, приоритеты, формулы и дальнейший roadmap: [CODE_REVIEW.md](CODE_REVIEW.md) и [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
 
 ## Лицензия
 
