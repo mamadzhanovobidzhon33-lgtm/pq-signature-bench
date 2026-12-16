@@ -83,9 +83,16 @@ is not a prediction of real Bitcoin node throughput.
 
 Unit tests check CompactSize encodings, SegWit marker/flag placement, witness
 serialization, stripped/total byte lengths, and the BIP141 weight calculation.
-The current CI does **not** invoke Bitcoin Core's `decoderawtransaction` or
-compare against a Core-generated transaction. That independent interoperability
-check remains future work.
+A separate CI workflow downloads the pinned Bitcoin Core 32.1 release, verifies
+the archive against its published SHA256SUMS file, starts an isolated regtest
+node, and sends each synthetic raw transaction to Core's
+`decoderawtransaction`. It compares total size, weight, vsize, and stripped
+size (derived from Core's weight and total size).
+
+This is an independent byte-parser/size cross-check, not a consensus test:
+the node does not check whether dummy prevouts exist, whether scripts execute,
+whether signatures are valid, or whether the hypothetical PQ spends are
+consensus-valid. It also does not broadcast the fixtures to the network.
 
 The serializer also does not verify signatures, execute scripts, or validate
 consensus rules, signature message construction, leaf-version allocation, or
