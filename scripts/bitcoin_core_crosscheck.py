@@ -39,7 +39,6 @@ def main() -> None:
 
         expected = {
             "size": len(tx.total),
-            "strippedsize": len(tx.stripped),
             "weight": tx.weight,
             "vsize": tx.vsize,
         }
@@ -50,13 +49,21 @@ def main() -> None:
                     f"{scheme.name}: Bitcoin Core {field}={actual}, "
                     f"serializer expected {value}"
                 )
+        if (decoded["weight"] - decoded["size"]) % 3:
+            raise AssertionError(f"{scheme.name}: Core weight/size cannot yield an integer stripped size")
+        core_stripped_size = (decoded["weight"] - decoded["size"]) // 3
+        if core_stripped_size != len(tx.stripped):
+            raise AssertionError(
+                f"{scheme.name}: Bitcoin Core stripped size={core_stripped_size}, "
+                f"serializer expected {len(tx.stripped)}"
+            )
         if len(decoded["vin"]) != 2 or len(decoded["vout"]) != 2:
             raise AssertionError(f"{scheme.name}: decoded input/output counts differ")
 
         checked += 1
         print(
             f"PASS {scheme.name}: size={decoded['size']} "
-            f"stripped={decoded['strippedsize']} weight={decoded['weight']} "
+            f"stripped={core_stripped_size} weight={decoded['weight']} "
             f"vsize={decoded['vsize']}"
         )
 
