@@ -69,6 +69,35 @@ ML-DSA sizes are from FIPS 204 and SLH-DSA sizes from FIPS 205. Falcon/FN-DSA va
 
 Detailed code review, priorities, formulas, and roadmap: [CODE_REVIEW.md](CODE_REVIEW.md) and [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
 
+## C benchmark (liboqs and libsecp256k1)
+
+`liboqs_speed.c` measures post-quantum schemes through liboqs 0.17.0, and ECDSA and BIP-340 Schnorr through libsecp256k1 v0.8.0, which Bitcoin Core uses. Needs gcc, cmake, git:
+
+    ./build_oqs.sh
+    ./liboqs_speed --ms 500
+
+Machine: virtual, 2 cores of a 2.30 GHz Xeon, gcc 13.3.0 -O2, single-core measurement, microseconds:
+
+| Scheme | Public key, B | Signature, B | Verify median, us | Verify p95, us | Sign median, us | Sign p95, us |
+|---|---:|---:|---:|---:|---:|---:|
+| ECDSA secp256k1 (libsecp256k1) | 33 | 64 | 27.8 | 47.9 | 32 | 34 |
+| Schnorr BIP-340 (libsecp256k1) | 32 | 64 | 27.9 | 48.2 | 13 | 25 |
+| ML-DSA-44 | 1312 | 2420 | 14.5 | 24.1 | 40 | 111 |
+| ML-DSA-65 | 1952 | 3309 | 23.2 | 27.9 | 66 | 185 |
+| ML-DSA-87 | 2592 | 4627 | 34.4 | 45.4 | 79 | 194 |
+| Falcon-512 | 897 | 656 | 30.3 | 43.6 | 168 | 187 |
+| Falcon-padded-512 | 897 | 666 | 29.8 | 30.9 | 170 | 189 |
+| SLH_DSA_PURE_SHA2_128S | 32 | 7856 | 402.5 | 433.6 | 439711 | 447727 |
+| SLH_DSA_PURE_SHA2_128F | 32 | 17088 | 1310.1 | 1664.6 | 21027 | 21448 |
+| SLH_DSA_PURE_SHAKE_128S | 32 | 7856 | 668.9 | 689.3 | 700044 | 809445 |
+| SLH_DSA_PURE_SHAKE_128F | 32 | 17088 | 1931.7 | 1975.2 | 35144 | 53924 |
+
+- ML-DSA-44 verifies about twice as fast as Schnorr, ML-DSA-87 is 6–23% slower depending on the machine (the run above and CI on a Xeon 8370C, gcc 15.2).
+- SLH-DSA verification takes 0.4–1.9 ms, and signing with the `s` variant takes hundreds of milliseconds.
+- Verifying every signature of a block of "1 input, 2 outputs" transactions on one core (estimate: transaction count from `bench.py` × median): Schnorr 181 ms, ML-DSA-44 13 ms, Falcon padded 56 ms, SLH-DSA-SHA2-128f 296 ms. This is not a node validation model.
+- ECDSA and Schnorr timings include key parsing; liboqs takes the key as bytes on every call. Batch verification is not used.
+- p95 is noisy on a shared virtual machine; compare medians. Do not compare these numbers directly with `speed.py` (Python).
+
 ## License
 
 MIT, see LICENSE.
