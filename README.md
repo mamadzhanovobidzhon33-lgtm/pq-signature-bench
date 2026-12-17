@@ -2,73 +2,72 @@
 
 [English version](README.en.md)
 
-Насколько вырастет транзакция, похожая на биткоиновскую, если заменить текущую подпись на постквантовую.
+Исследовательская модель стоимости witness и размера Bitcoin-like транзакций при сравнении ECDSA/Schnorr и постквантовых подписей.
 
-Это модель для сравнения. Она не реализует BIP-360, не создаёт настоящих транзакций и не защищает средства.
+Модель строит синтетические байты транзакции и считает BIP141 weight/vsize. Это **не Bitcoin Core, не BIP и не реализация консенсуса**. PQ и hybrid-сценарии — гипотетические layouts для будущих правил.
 
 ## Запуск
 
-Нужен только Python 3, без зависимостей.
+Для size-модели нужны только Python 3 и стандартная библиотека:
 
     python3 bench.py
     python3 bench.py --inputs 3 --outputs 2
+    python3 bench.py --depth 4      # глубина листа для PQ и гибридных строк
+    python3 -m unittest discover -s tests -v
 
-## Результат: 1 вход, 2 выхода
+Для speed benchmark:
 
-| Схема | vB | к Taproot | транзакций в блоке | транзакций/с | Статус |
-|---|---:|---:|---:|---:|---|
-| ECDSA P2WPKH | 141 | 0.9x | 7117 | 11.86 | используется |
-| Schnorr Taproot | 154 | 1.0x | 6493 | 10.82 | используется |
-| FN-DSA-512 (Falcon) | 530 | 3.4x | 1886 | 3.14 | FIPS 206 не финализирован |
-| ML-DSA-44 | 1073 | 7.0x | 932 | 1.55 | FIPS 204 |
-| ML-DSA-65 | 1455 | 9.4x | 687 | 1.15 | FIPS 204 |
-| ML-DSA-87 | 1944 | 12.6x | 514 | 0.86 | FIPS 204 |
-| SLH-DSA-128s | 2111 | 13.7x | 473 | 0.79 | FIPS 205 |
-| SLH-DSA-128f | 4419 | 28.7x | 226 | 0.38 | FIPS 205 |
-| Гибрид Schnorr + ML-DSA-44 | 1097 | 7.1x | 911 | 1.52 | модель |
+    python3 -m pip install -r requirements-speed.txt
+    python3 speed.py --n 200
 
-## Допущения
+Опционально SLH-DSA и Falcon через liboqs:
 
-- Блок 4 000 000 weight units, один блок в 600 секунд; блок целиком заполнен одинаковыми транзакциями, coinbase и заголовок не учтены.
-- Подпись и публичный ключ лежат в witness и получают действующую скидку (1 байт = 1 WU). Новые правила могут считать иначе.
-- У постквантовых схем выход занимает 34 байта (хеш ключа), а ключ раскрывается при трате. Скрипты и control block не моделируются.
-- Подпись ECDSA принята за 72 байта; реальная длина немного меняется.
-- Таблица размеров выше не учитывает скорость; она измеряется отдельно (см. ниже).
+    python3 -m pip install -r requirements-speed-oqs.txt
+    python3 speed.py --n 100 --include-oqs
 
-## Размеры ключей и подписей (байты)
+## Что сравнивается
 
-| Схема | Публичный ключ | Подпись |
+- ECDSA P2WPKH — контрольный размерный сценарий.
+- Schnorr Taproot key path.
+- Schnorr Taproot script path.
+- Schnorr P2MR script path, depth 0 и depth 1.
+- ML-DSA-44/65/87 P2MR.
+- SLH-DSA-SHA2-128s/128f P2MR.
+- Falcon-512 / FN-DSA-512 padded reference.
+- Hybrid Schnorr + ML-DSA-44 P2MR.
+
+## Критические ограничения модели
+
+- Weight: `3 * stripped_size + total_size`; vsize: `(weight + 3) // 4`.
+- Учитываются SegWit marker/flag и все CompactSize prefixes.
+- P2MR control block имеет размер `1 + 32*m`; low bit контрольного байта должен быть 1. В синтетическом fixture используется `0xc1`.
+- P2MR depth-zero зависит от версии draft BIP-360: в 0.13.0 leaf script снова исполняется. P2MR пока не активирован в Bitcoin consensus.
+- ML-DSA/SLH-DSA элементы превышают обычный 520-byte tapscript stack-element limit. Для PQ-spend потребуется специально определённое soft-fork правило; текущая модель лишь помечает это нарушение.
+- Публичные ключи лежат внутри leaf script, поэтому выход их фиксирует. PQ opcode (1 байт) гипотетический.
+- Не моделируются SHRINCS и другие компактные хеш-подписи, поэтому SLH-DSA здесь не оценка «хеш-подписей вообще».
+- Каждый input повторяет один шаблон, каждый output — один шаблон. Нет смешанных input типов, annex, выполнения скрипта, проверки подписей или CPU/DoS модели.
+- tx/block и tx/s — только верхняя арифметическая оценка по размеру, не прогноз пропускной способности сети.
+
+CI сверяет синтетические транзакции с Bitcoin Core 32.1 и проверяет две подтверждённые mainnet-транзакции (P2WPKH и Taproot key-path) на уровне raw parsing, size metadata и шаблона scriptPubKey у потраченного prevout. Это не проверка UTXO, скриптов, подписей или консенсуса. Mainnet check использует публичный mempool.space API.
+
+## Размеры ключей и подписей
+
+| Схема | Публичный ключ, Б | Подпись, Б |
 |---|---:|---:|
 | ML-DSA-44 | 1312 | 2420 |
 | ML-DSA-65 | 1952 | 3309 |
 | ML-DSA-87 | 2592 | 4627 |
-| SLH-DSA-128s | 32 | 7856 |
-| SLH-DSA-128f | 32 | 17088 |
-| Falcon-512 (FN-DSA-512) | 897 | 666 |
+| SLH-DSA-SHA2-128s | 32 | 7856 |
+| SLH-DSA-SHA2-128f | 32 | 17088 |
+| Falcon-512 / FN-DSA-512 padded reference | 897 | 666 |
 
-Сверено со вторичными источниками: [liboqs](https://openquantumsafe.org/liboqs/algorithms/sig/ml-dsa) для ML-DSA и [сводкой размеров](https://guptadeepak.com/post-quantum-key-and-signature-sizes/) для остальных. Сверка с текстами FIPS 204 и 205 напрямую ещё не сделана. Для Falcon-512 взята фиксированная (padded) длина подписи по спецификации Falcon; FN-DSA ещё не финальный стандарт, размеры могут измениться.
+ML-DSA размеры приведены по FIPS 204, SLH-DSA — по FIPS 205. Falcon/FN-DSA значения — padded reference; FIPS 206 не является финальным стандартом.
 
-## Скорость (speed.py)
+## Speed benchmark
 
-Замер через пакет `cryptography` (OpenSSL), 2 ядра Xeon 2,3 ГГц, медиана 5 прогонов:
+`speed.py` использует BIP-340 через coincurve/libsecp256k1 как Bitcoin-relevant baseline, cryptography для ML-DSA и опциональный liboqs-python 0.17.0 для SLH-DSA/Falcon-padded-512, если алгоритмы включены в локальную сборку. Это microbenchmark криптографических примитивов, не измерение Bitcoin Core node validation. Библиотека и backend выводятся рядом с результатами.
 
-| Схема | Подпись, Б | Подписать, мкс | Проверить, мкс |
-|---|---:|---:|---:|
-| ECDSA secp256k1 | 72 | 268 | 256 |
-| Ed25519 | 64 | 27 | 87 |
-| ML-DSA-44 | 2420 | 470 | 91 |
-| ML-DSA-65 | 3309 | 709 | 138 |
-| ML-DSA-87 | 4627 | 849 | 217 |
-
-**Как читать.** ML-DSA проверяется быстро, сопоставимо с Ed25519. Узким местом будет не CPU, а размер: подписи в 30-60 раз больше. Но вывод «ML-DSA быстрее ECDSA» делать нельзя: Bitcoin использует оптимизированную libsecp256k1, а здесь secp256k1 считает универсальный OpenSSL, он заметно медленнее. Честное сравнение требует libsecp256k1. Не измерены Schnorr (BIP-340), SLH-DSA и FN-DSA, эти схемы в пакете недоступны. Длины подписей ML-DSA в замере совпали с таблицей выше (2420, 3309, 4627).
-
-Запуск: `python3 speed.py`
-
-## Что дальше
-
-1. Сравнить с libsecp256k1 и добавить SLH-DSA и FN-DSA (нужна установка пакетов).
-2. Добавить модель witness для BIP-360.
-3. Сверить размеры напрямую с текстами FIPS 204 и 205.
+Подробный code review, приоритеты, формулы и дальнейший roadmap: [CODE_REVIEW.md](CODE_REVIEW.md) и [TRANSACTION_MODEL_V2.md](TRANSACTION_MODEL_V2.md).
 
 ## Лицензия
 

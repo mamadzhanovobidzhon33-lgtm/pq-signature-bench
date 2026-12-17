@@ -1,0 +1,4 @@
+-r requirements-speed.txt
+# Optional PQ backend. liboqs-python may build/download the native liboqs
+# dependency on installation; verify enabled algorithms with oqs.get_enabled_sig_mechanisms().
+liboqs-python==0.17.0
