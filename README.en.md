@@ -92,7 +92,7 @@ Machine: virtual, 2 cores of a 2.30 GHz Xeon, gcc 13.3.0 -O2, single-core measur
 | SLH_DSA_PURE_SHAKE_128S | 32 | 7856 | 668.9 | 689.3 | 700044 | 809445 |
 | SLH_DSA_PURE_SHAKE_128F | 32 | 17088 | 1931.7 | 1975.2 | 35144 | 53924 |
 
-- ML-DSA-44 verifies about twice as fast as Schnorr, ML-DSA-87 about a quarter slower.
+- ML-DSA-44 verifies about twice as fast as Schnorr, ML-DSA-87 is 6–23% slower depending on the machine (the run above and CI on a Xeon 8370C, gcc 15.2).
 - SLH-DSA verification takes 0.4–1.9 ms, and signing with the `s` variant takes hundreds of milliseconds.
 - Verifying every signature of a block of "1 input, 2 outputs" transactions on one core (estimate: transaction count from `bench.py` × median): Schnorr 181 ms, ML-DSA-44 13 ms, Falcon padded 56 ms, SLH-DSA-SHA2-128f 296 ms. This is not a node validation model.
 - ECDSA and Schnorr timings include key parsing; liboqs takes the key as bytes on every call. Batch verification is not used.
