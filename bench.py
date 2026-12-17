@@ -102,6 +102,27 @@ def pq_leaf_len(key_len: int) -> int:
 HYBRID_LEAF_LEN = key_push_len(32) + 1 + pq_leaf_len(1312)
 
 
+# SHRINCS draft v0.2.0 (github.com/SHRINCS/shrincs-bip). Signature sizes include
+# its indicator byte; a stateful signature grows with the depth of the FXMSS
+# leaf used (548..4615 B), a stateless one is fixed.
+SHRINCS_PUBLIC_KEY = 48
+SHRINCS_STATEFUL_MIN_SIG = 548
+SHRINCS_STATELESS_SIG = 5777
+# CHECKSIGMUX (leaf version 0xc2 draft): key = scheme flag + key, and the
+# signature carries a mandatory sighash byte. No flag is assigned to SHRINCS.
+MUX_KEY_LEN = 1 + SHRINCS_PUBLIC_KEY
+
+
+def shrincs_scheme(name: str, sig_len: int, note: str) -> "Scheme":
+    return Scheme(
+        name,
+        p2mr_script_path_witness((sig_len + 1,), pq_leaf_len(MUX_KEY_LEN), 0),
+        34, "draft",
+        note, 2, 1, "pq-script-path",
+        pushed_key_len=MUX_KEY_LEN,
+    )
+
+
 @dataclass(frozen=True)
 class Scheme:
     name: str
@@ -187,6 +208,14 @@ SCHEMES = {
         "FIPS 205 sizes; key committed in leaf; placeholder 1-byte PQ opcode",
         2, 1, "pq-script-path",
         pushed_key_len=32,
+    ),
+    "SHRINCS stateful (first signature) P2MR": shrincs_scheme(
+        "SHRINCS stateful (first signature) P2MR", SHRINCS_STATEFUL_MIN_SIG,
+        "Best case: needs signer state; size grows with leaf depth",
+    ),
+    "SHRINCS stateless P2MR": shrincs_scheme(
+        "SHRINCS stateless P2MR", SHRINCS_STATELESS_SIG,
+        "Fallback without signer state; 2^40 signature budget",
     ),
     "Hybrid Schnorr + ML-DSA-44 P2MR": Scheme(
         "Hybrid Schnorr + ML-DSA-44 P2MR",

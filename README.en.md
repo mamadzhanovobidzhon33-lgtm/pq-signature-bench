@@ -35,6 +35,7 @@ Optional SLH-DSA and Falcon support through liboqs:
 - SLH-DSA-SHA2-128s/128f P2MR.
 - Falcon-512 / FN-DSA-512 padded reference.
 - Hybrid Schnorr + ML-DSA-44 P2MR.
+- SHRINCS (draft): stateful and stateless.
 
 ## Critical model limitations
 
@@ -44,7 +45,7 @@ Optional SLH-DSA and Falcon support through liboqs:
 - P2MR depth-zero behavior depends on the BIP-360 draft version: version 0.13.0 restores leaf-script execution. P2MR is not activated Bitcoin consensus.
 - ML-DSA/SLH-DSA elements exceed the ordinary 520-byte tapscript stack-element limit. PQ spends require explicitly specified soft-fork rules; the model only flags this incompatibility.
 - Public keys sit inside the leaf script, so the output commits to them. The 1-byte PQ opcode is hypothetical.
-- SHRINCS and other compact hash-based signatures are not modeled, so SLH-DSA here is not an estimate for hash-based signatures in general.
+- Stateful SHRINCS is safe only if the signer never uses a leaf twice. The "first signature" row is the best case: each further leaf level adds 16 bytes.
 - Each input repeats one template and each output repeats one template. Mixed input types, annexes, script execution, signature verification, and CPU/DoS costs are not modeled.
 - tx/block and tx/s are size-only arithmetic upper bounds, not network throughput forecasts.
 
@@ -60,6 +61,10 @@ CI cross-checks synthetic transactions with Bitcoin Core 32.1 and checks two con
 | SLH-DSA-SHA2-128s | 32 | 7856 |
 | SLH-DSA-SHA2-128f | 32 | 17088 |
 | Falcon-512 / FN-DSA-512 padded reference | 897 | 666 |
+| SHRINCS stateful | 48 | 548–4615 |
+| SHRINCS stateless | 48 | 5777 |
+
+SHRINCS comes from the [v0.2.0 draft](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md) and its spend format from the [CHECKSIGMUX draft](https://github.com/pqc-workgroup/CHECKSIGMUX) (leaf version 0xc2): the key in the script is a 1-byte flag plus 48 bytes, and the signature gains a 1-byte sighash. No flag is assigned to SHRINCS yet. Sizes come from the draft's constants and were not checked by running the reference implementation; speed is not measured.
 
 ML-DSA sizes are from FIPS 204 and SLH-DSA sizes from FIPS 205. Falcon/FN-DSA values are padded reference sizes; FIPS 206 is not a final standard.
 

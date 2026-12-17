@@ -33,6 +33,17 @@ class SignatureSizeReferenceTests(unittest.TestCase):
         self.assertEqual(bench.SIGNATURE_SIZES["SLH-DSA-SHA2-128s"], (32, 7856))
         self.assertEqual(bench.SIGNATURE_SIZES["SLH-DSA-SHA2-128f"], (32, 17088))
 
+    def test_shrincs_draft_layout(self):
+        first = bench.SCHEMES["SHRINCS stateful (first signature) P2MR"]
+        stateless = bench.SCHEMES["SHRINCS stateless P2MR"]
+        self.assertEqual(first.witness_items, (549, 51, 1))
+        self.assertEqual(stateless.witness_items, (5778, 51, 1))
+        # 548 = indicator 1 + randomizer 16 + index 1 + counter 2 + WOTS 512 + 1 node 16
+        self.assertEqual(bench.SHRINCS_STATEFUL_MIN_SIG, 1 + 16 + 1 + 2 + 512 + 16)
+        rows = {r["name"]: r for r in bench.results()}
+        self.assertEqual(rows[first.name]["weight"], 1157)
+        self.assertEqual(rows[stateless.name]["weight"], 6386)
+
     def test_falcon_padded_reference_is_not_claimed_as_fips(self):
         self.assertEqual(
             bench.SIGNATURE_SIZES["FN-DSA-512-Falcon-padded-reference"],
