@@ -1,0 +1,50 @@
+name: ML-DSA-44 experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      iterations:
+        description: "Number of sign/verify iterations"
+        required: false
+        default: "100"
+  push:
+    branches:
+      - mldsa44-p2mr-design
+    paths:
+      - "experiments/mldsa44_benchmark.py"
+      - "requirements-experiment.txt"
+      - ".github/workflows/mldsa44-experiment.yml"
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install pinned liboqs-python
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r requirements-experiment.txt
+
+      - name: Run ML-DSA-44 tests and benchmark
+        env:
+          ITERATIONS: ${{ github.event.inputs.iterations || '100' }}
+        run: |
+          python experiments/mldsa44_benchmark.py --iterations "$ITERATIONS" --output mldsa44-results.json
+
+      - name: Upload benchmark results
+        uses: actions/upload-artifact@v4
+        with:
+          name: mldsa44-benchmark-results
+          path: mldsa44-results.json
+          if-no-files-found: error
+          retention-days: 30
