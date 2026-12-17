@@ -42,6 +42,7 @@ if [ "$SECP256K1_TAG" != "none" ]; then
     SECP_DEF=(-DHAVE_SECP256K1)
 fi
 
-gcc -O2 -Wall -Wextra "${SECP_DEF[@]}" -I"$DEPS/install/include" "$ROOT/liboqs_speed.c" \
+INFO="libsecp256k1 $SECP256K1_TAG, $(gcc -dumpfullversion) -O2, liboqs Release static without OpenSSL"
+gcc -O2 -Wall -Wextra -Werror "-DBUILD_INFO=\"$INFO\"" "${SECP_DEF[@]}" -I"$DEPS/install/include" "$ROOT/liboqs_speed.c" \
     "$DEPS/install/lib/liboqs.a" "${SECP_LIB[@]}" -lm -o "$ROOT/liboqs_speed"
 echo "Built $ROOT/liboqs_speed (liboqs $LIBOQS_TAG, libsecp256k1 $SECP256K1_TAG)"

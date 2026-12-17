@@ -1,0 +1,24 @@
+name: liboqs C benchmark
+
+on:
+  pull_request:
+    paths: [liboqs_speed.c, build_oqs.sh, .github/workflows/liboqs-bench.yml]
+  push:
+    branches: [main]
+    paths: [liboqs_speed.c, build_oqs.sh, .github/workflows/liboqs-bench.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build-and-run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - name: Build pinned liboqs and libsecp256k1
+        run: ./build_oqs.sh
+      - name: Run benchmark
+        shell: bash
+        run: ./liboqs_speed --ms 200 | tee -a "$GITHUB_STEP_SUMMARY"

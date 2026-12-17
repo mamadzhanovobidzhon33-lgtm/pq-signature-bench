@@ -19,7 +19,11 @@
 #include <string.h>
 #include <time.h>
 
-#define RUNS 5
+#define MIN_SAMPLES 5
+#define MAX_SAMPLES 100000
+#ifndef BUILD_INFO
+#define BUILD_INFO "unknown"
+#endif
 #define MSG_LEN 32 /* stands in for a transaction digest, as in speed.py */
 
 static const char *ALGS[] = {
@@ -95,30 +99,42 @@ static int schnorr_sign(ctx_t *c) {
 }
 #endif
 
-static void print_row(const char *name, size_t pk_len, size_t sig_len, double verify, double sign) {
-    printf("| %s | %zu | %zu | %.1f | %.0f |", name, pk_len, sig_len, verify, 1e6 / verify);
-    if (sign >= 0) printf(" %.0f |", sign);
+typedef struct { double median, p95; } stat_t;
+
+static void print_row(const char *name, size_t pk_len, size_t sig_len, stat_t verify, stat_t sign, int with_sign) {
+    printf("| %s | %zu | %zu | %.1f | %.1f |", name, pk_len, sig_len, verify.median, verify.p95);
+    if (with_sign) printf(" %.0f | %.0f |", sign.median, sign.p95);
     printf("\n");
     fflush(stdout);
 }
 
-/* Median time per call in microseconds; each of RUNS runs lasts about budget_ms. */
-static double bench(int (*fn)(ctx_t *), ctx_t *c, double budget_ms, int *ok) {
+/* Median and p95 of individually timed calls, collected for about budget_ms. */
+static stat_t bench(int (*fn)(ctx_t *), ctx_t *c, double budget_ms, int *ok) {
+    static double t[MAX_SAMPLES];
     for (int i = 0; i < 3; i++) *ok &= fn(c); /* warm-up */
-    double t0 = now_us();
-    *ok &= fn(c);
-    double one = now_us() - t0;
-    if (one < 1.0) one = 1.0;
-    long n = (long)(budget_ms * 1000.0 / one);
-    if (n < 1) n = 1;
-    double runs[RUNS];
-    for (int r = 0; r < RUNS; r++) {
-        double t = now_us();
-        for (long i = 0; i < n; i++) *ok &= fn(c);
-        runs[r] = (now_us() - t) / (double)n;
+    size_t n = 0;
+    double start = now_us(), end = start;
+    while (n < MAX_SAMPLES && (n < MIN_SAMPLES || end - start < budget_ms * 1000.0)) {
+        double t0 = now_us();
+        *ok &= fn(c);
+        end = now_us();
+        t[n++] = end - t0;
     }
-    qsort(runs, RUNS, sizeof runs[0], cmp_double);
-    return runs[RUNS / 2];
+    qsort(t, n, sizeof t[0], cmp_double);
+    stat_t s = {t[n / 2], t[(n * 95 + 99) / 100 - 1]};
+    return s;
+}
+
+static void print_cpu(void) {
+    char line[256];
+    FILE *f = fopen("/proc/cpuinfo", "r");
+    while (f && fgets(line, sizeof line, f)) {
+        if (!strncmp(line, "model name", 10) && strchr(line, ':')) {
+            printf("CPU:%s", strchr(line, ':') + 1);
+            break;
+        }
+    }
+    if (f) fclose(f);
 }
 
 int main(int argc, char **argv) {
@@ -135,10 +151,12 @@ int main(int argc, char **argv) {
     if (budget_ms <= 0) budget_ms = 200.0;
 
     OQS_init();
-    printf("liboqs %s, ~%.0f ms per run, median of %d runs\n\n", OQS_version(), budget_ms, RUNS);
-    printf("| Scheme | Public key, B | Signature, B | Verify, us | Verify, ops/s |%s\n",
-           with_sign ? " Sign, us |" : "");
-    printf("|---|---:|---:|---:|---:|%s\n", with_sign ? "---:|" : "");
+    print_cpu();
+    printf("liboqs %s; %s\n", OQS_version(), BUILD_INFO);
+    printf("~%.0f ms of samples per operation, at least %d calls\n\n", budget_ms, MIN_SAMPLES);
+    printf("| Scheme | Public key, B | Signature, B | Verify median, us | Verify p95, us |%s\n",
+           with_sign ? " Sign median, us | Sign p95, us |" : "");
+    printf("|---|---:|---:|---:|---:|%s\n", with_sign ? "---:|---:|" : "");
 
     int failed = 0;
     uint8_t msg[MSG_LEN];
@@ -182,10 +200,13 @@ int main(int argc, char **argv) {
         }
 
         int run_ok = 1;
-        double v = bench(ecdsa_verify, &ce, budget_ms, &run_ok);
-        print_row("ECDSA secp256k1 (libsecp256k1)", 33, 64, v, with_sign ? bench(ecdsa_sign, &ce, budget_ms, &run_ok) : -1);
+        stat_t none = {0, 0};
+        stat_t v = bench(ecdsa_verify, &ce, budget_ms, &run_ok);
+        print_row("ECDSA secp256k1 (libsecp256k1)", 33, 64, v,
+                  with_sign ? bench(ecdsa_sign, &ce, budget_ms, &run_ok) : none, with_sign);
         v = bench(schnorr_verify, &cs, budget_ms, &run_ok);
-        print_row("Schnorr BIP-340 (libsecp256k1)", 32, 64, v, with_sign ? bench(schnorr_sign, &cs, budget_ms, &run_ok) : -1);
+        print_row("Schnorr BIP-340 (libsecp256k1)", 32, 64, v,
+                  with_sign ? bench(schnorr_sign, &cs, budget_ms, &run_ok) : none, with_sign);
         if (!run_ok) {
             fprintf(stderr, "libsecp256k1: an operation failed during timing\n");
             failed = 1;
@@ -197,7 +218,8 @@ int main(int argc, char **argv) {
     for (size_t a = 0; a < sizeof ALGS / sizeof ALGS[0]; a++) {
         OQS_SIG *sig = OQS_SIG_new(ALGS[a]);
         if (!sig) {
-            printf("| %s | not enabled in this liboqs build | | | |%s\n", ALGS[a], with_sign ? " |" : "");
+            fprintf(stderr, "%s: not enabled in this liboqs build\n", ALGS[a]);
+            failed = 1;
             continue;
         }
         uint8_t *pk = malloc(sig->length_public_key);
@@ -227,9 +249,10 @@ int main(int argc, char **argv) {
 
         ctx_t c = {sig, msg, sg, pk, sk, out, sig_len};
         int run_ok = 1;
-        double v = bench(do_verify, &c, budget_ms, &run_ok);
-        double s = with_sign ? bench(do_sign, &c, budget_ms, &run_ok) : -1;
-        print_row(sig->method_name, sig->length_public_key, sig_len, v, s);
+        stat_t v = bench(do_verify, &c, budget_ms, &run_ok);
+        stat_t s = {0, 0};
+        if (with_sign) s = bench(do_sign, &c, budget_ms, &run_ok);
+        print_row(sig->method_name, sig->length_public_key, sig_len, v, s, with_sign);
         if (!run_ok) {
             fprintf(stderr, "%s: an operation failed during timing\n", ALGS[a]);
             failed = 1;
