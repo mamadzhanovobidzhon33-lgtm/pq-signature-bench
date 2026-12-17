@@ -35,6 +35,7 @@
 - SLH-DSA-SHA2-128s/128f P2MR.
 - Falcon-512 / FN-DSA-512 padded reference.
 - Hybrid Schnorr + ML-DSA-44 P2MR.
+- SHRINCS (черновик): stateful и stateless.
 
 ## Критические ограничения модели
 
@@ -44,7 +45,7 @@
 - P2MR depth-zero зависит от версии draft BIP-360: в 0.13.0 leaf script снова исполняется. P2MR пока не активирован в Bitcoin consensus.
 - ML-DSA/SLH-DSA элементы превышают обычный 520-byte tapscript stack-element limit. Для PQ-spend потребуется специально определённое soft-fork правило; текущая модель лишь помечает это нарушение.
 - Публичные ключи лежат внутри leaf script, поэтому выход их фиксирует. PQ opcode (1 байт) гипотетический.
-- Не моделируются SHRINCS и другие компактные хеш-подписи, поэтому SLH-DSA здесь не оценка «хеш-подписей вообще».
+- SHRINCS stateful безопасна, только если подписант никогда не использует один лист дважды. Строка «first signature» это лучший случай: каждый следующий уровень листа добавляет 16 байт.
 - Каждый input повторяет один шаблон, каждый output — один шаблон. Нет смешанных input типов, annex, выполнения скрипта, проверки подписей или CPU/DoS модели.
 - tx/block и tx/s — только верхняя арифметическая оценка по размеру, не прогноз пропускной способности сети.
 
@@ -60,6 +61,10 @@ CI сверяет синтетические транзакции с Bitcoin Cor
 | SLH-DSA-SHA2-128s | 32 | 7856 |
 | SLH-DSA-SHA2-128f | 32 | 17088 |
 | Falcon-512 / FN-DSA-512 padded reference | 897 | 666 |
+| SHRINCS stateful | 48 | 548–4615 |
+| SHRINCS stateless | 48 | 5777 |
+
+SHRINCS взята из [черновика v0.2.0](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md), а формат траты из черновика [CHECKSIGMUX](https://github.com/pqc-workgroup/CHECKSIGMUX) (leaf version 0xc2): ключ в script это 1 байт флага и 48 байт, к подписи добавляется 1 байт sighash. Флаг для SHRINCS пока не назначен. Размеры взяты из констант черновика и не проверены запуском эталонной реализации; скорость не измерялась.
 
 ML-DSA размеры приведены по FIPS 204, SLH-DSA — по FIPS 205. Falcon/FN-DSA значения — padded reference; FIPS 206 не является финальным стандартом.
 

@@ -95,8 +95,12 @@ Both keys are inside the leaf, so the output commits to them and both signatures
 | SLH-DSA-SHA2-128s | 32 B | 7,856 B | FIPS 205 final |
 | SLH-DSA-SHA2-128f | 32 B | 17,088 B | FIPS 205 final |
 | Falcon-512 / FN-DSA-512 padded reference | 897 B | 666 B | Pre-standard reference; FIPS 206 is not final |
+| SHRINCS stateful | 48 B | 548–4,615 B | [Draft v0.2.0](https://github.com/SHRINCS/shrincs-bip/blob/main/SHRINCS.md) |
+| SHRINCS stateless | 48 B | 5,777 B | Same draft |
 
 The Falcon/FN-DSA sizes are fixed padded encoding reference values. They must not be described as FIPS 206 conformance.
+
+SHRINCS rows follow the [CHECKSIGMUX draft](https://github.com/pqc-workgroup/CHECKSIGMUX): leaf `<flag || 48-byte key> OP_CHECKSIG` (51 bytes), signature plus one sighash byte. No SHRINCS flag is assigned. Model output for 1 input, 2 outputs, leaf depth 0: first stateful signature 1,157 WU (290 vB), stateless 6,386 WU (1,597 vB). CHECKSIGMUX would raise the element limit to 6,000 bytes.
 
 ## Current script limits: important warning
 
