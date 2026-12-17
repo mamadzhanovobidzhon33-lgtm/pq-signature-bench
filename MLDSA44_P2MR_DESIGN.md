@@ -37,30 +37,26 @@ Use a P2MR output as defined by the BIP-360 draft:
 
 `OP_2 PUSH32 <script-tree Merkle root>`
 
-The output commits to the leaf script through the P2MR TapLeaf/TapBranch construction. The leaf contains a dedicated ML-DSA verification instruction. The public key is supplied at spend time in the witness and is authenticated by the signature check itself; the leaf script commits to the algorithm and policy, not to the variable-length key bytes.
+The leaf script is `<ML-DSA-44 public key> OP_CHECKSIG_MLDSA44`. The public key MUST be inside the script: a P2MR output commits only to the script tree. If the key were a separate witness item under a one-opcode leaf, anyone could supply their own key and signature, and every such output would have the same Merkle root. An earlier revision of this document had that flaw.
 
-BIP-360 version nuance: v0.12.0 made depth-zero P2MR trees anyone-can-spend, but v0.13.0 restores normal script execution for these trees. Thus this proposal's depth-zero single-leaf example is valid under the current v0.13.0 draft. Wallet or relay policy may still discourage depth-zero spends.
+The single depth-zero leaf used here relies on BIP-360 v0.13.0 (v0.12.0 made depth-zero trees anyone-can-spend).
 
 ## 4. Proposed spend template
 
-Illustrative witness stack, in serialized order:
+Witness stack, in serialized order:
 
 1. ML-DSA-44 signature: exactly 2,420 bytes;
-2. ML-DSA-44 public key: exactly 1,312 bytes;
-3. leaf script: one dedicated ML-DSA-44 verification opcode (one byte in this size-only sketch);
-4. control block: one byte for depth zero (the control byte only).
+2. leaf script: 1,316 bytes (`OP_PUSHDATA2`, 2-byte length, 1,312-byte key, 1-byte opcode);
+3. control block: one byte at depth zero.
+
+The leaf version `0xC2` and opcode byte `0xBB` in `pq_witness.py` are placeholders, not reserved or assigned values. Under the current draft a leaf with an unknown version succeeds unconditionally, so **such an output is spendable by anyone until a soft fork defines the new rules**.
 
 The new leaf-version rules would:
-- recognize the dedicated PQ leaf version before applying ordinary tapscript's 520-byte initial-stack element limit;
-- parse exactly the expected witness shape for this single-key template;
-- require exact ML-DSA-44 key and signature lengths;
+- apply their own limits, allowing the 2,420-byte signature and the 1,312-byte key push, both above BIP-342's 520-byte limit;
+- require exactly this script template and witness shape;
 - reject empty, truncated, oversized, or extra elements;
 - verify the P2MR control block and leaf commitment;
-- execute the dedicated ML-DSA-44 check and fail closed on every parsing or verification error.
-
-A possible leaf-version value such as `0xC2` is only an example placeholder. It MUST NOT be treated as reserved, available, or safe to deploy without checking the current BIP-342/BIP-360 version space and obtaining Bitcoin consensus review.
-
-A possible mnemonic opcode name is `OP_CHECKSIG_MLDSA44`; no opcode number is proposed. A dedicated leaf version with a small fixed validation grammar may be easier to review than extending legacy tapscript stack semantics, because it can define large-item limits and signature semantics together.
+- execute the ML-DSA-44 check and fail closed on every parsing or verification error.
 
 ## 5. Signature message and domain separation
 
@@ -80,34 +76,26 @@ The exact serialization, byte order, optional-field rules, sighash handling, con
 The new validation rules must not simply remove the 520-byte limit without replacement.
 
 Initial proposal for this one-key template:
-- public-key length: exactly 1,312 bytes;
 - signature length: exactly 2,420 bytes;
-- leaf script: strict maximum, with the template's script exactly one opcode byte;
-- control block: exact length derived from Merkle depth; depth bounded by the maximum permitted script-tree construction;
-- at most one ML-DSA-44 verification per input under this template;
+- leaf script: exactly 1,316 bytes, matching the template;
+- control block: `1 + 32*m` bytes, `m` from 0 to 128;
+- at most one ML-DSA-44 verification per input;
 - reject all unknown algorithm identifiers and malformed encodings;
 - enforce transaction weight and witness limits before allocating large temporary buffers;
 - add a consensus verification-cost budget calibrated from worst-case verifier benchmarks, not from average timings.
 
-A 520-byte exception for just these two authenticated witness items is not sufficient by itself. Consensus must also bound the CPU and memory cost of parsing and verifying them. The budget must be deterministic across supported implementations.
+The budget must be deterministic across supported implementations.
 
 ## 7. First-order witness-size estimate
-
-For the illustrative depth-zero witness above:
 
 | Item | Payload bytes | CompactSize prefix |
 |---|---:|---:|
 | ML-DSA-44 signature | 2,420 | 3 |
-| ML-DSA-44 public key | 1,312 | 3 |
-| one-byte leaf script | 1 | 1 |
+| leaf script | 1,316 | 3 |
 | depth-zero control block | 1 | 1 |
 | witness item count | — | 1 |
 
-Total serialized witness: 3,743 bytes.
-
-This is a serialization estimate only. It excludes any optional annex and assumes the one-byte script and one-byte depth-zero control block described above. Under current SegWit witness accounting, those bytes are witness weight, but a future PQ consensus design must explicitly decide its accounting and resource rules.
-
-The current abstract ML-DSA-44 row models only signature + public key. The depth-zero P2MR template adds 4 witness bytes (one-byte script plus its prefix, and one-byte control block plus its prefix); the item-count prefix remains one byte. This is not yet a replacement for the existing abstract row.
+Total serialized witness: 3,745 bytes, the same as the `ML-DSA-44 P2MR` row in `bench.py`. Each extra tree level adds 32 bytes (plus 2 once the control block needs a 3-byte prefix).
 
 ## 8. Reproducible ML-DSA-44 experiment
 
@@ -159,7 +147,7 @@ Before any implementation or public security claim:
 ## 11. Recommended next experiments
 
 1. Implement a standalone serializer for the proposed witness shape; do not alter consensus code.
-2. Add size tests for depths 1, 2, and a CompactSize boundary.
+2. Add a CompactSize boundary test for deep trees.
 3. Benchmark ML-DSA-44 verification with a pinned library/version and reproducible hardware metadata.
 4. Define the exact transaction message and generate positive/negative test vectors.
 5. Ask an independent reviewer to challenge the leaf-version and resource-limit design before adding more algorithms.
